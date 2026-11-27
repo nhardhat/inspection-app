@@ -27,6 +27,7 @@ import { defaultBoxPosition } from "../../drawings/observationBox";
 import type { Point } from "../../drawings/viewer/viewTransform";
 import { layoutCallout } from "../../markup/calloutGeometry";
 import {
+  SHAPE_FILL_OPACITY,
   drawMark,
   isFilled,
   isHighlight,
@@ -54,6 +55,16 @@ import type { PagePin } from "../packContents";
 
 type Size = { width: number; height: number };
 
+/**
+ * Spike round 2 (engineer, 2026-11-27): moved markups were redrawn by
+ * Bluebeam from their dictionaries, so each sample page tries a variant.
+ * "tint": shapes filled with a solid pale colour; "opacity": the real
+ * colour at 10% fill opacity (ca); both with pins as callouts (the tip can
+ * be dragged). "stamp": every markup a stamp, which Bluebeam never redraws
+ * (looks stay; colour, width and text can't be changed there).
+ */
+export type SpikeVariant = "tint" | "opacity" | "stamp";
+
 interface Ctx {
   doc: PDFDocument;
   page: PDFPage;
@@ -62,6 +73,7 @@ interface Ctx {
   author: string;
   fonts: MarkupFonts;
   now: Date;
+  variant: SpikeVariant;
 }
 
 const rgbOf = (hex: string) => {
@@ -170,9 +182,10 @@ let serial = 0;
 
 function addAnnot(ctx: Ctx, spec: AnnotSpec): PDFRef {
   const { context } = ctx.doc;
+  const stamp = ctx.variant === "stamp";
   const dict = context.obj({
     Type: "Annot",
-    Subtype: spec.subtype,
+    Subtype: stamp ? "Stamp" : spec.subtype,
     Rect: spec.rect,
     NM: PDFString.of(`hardhat-${Date.now().toString(36)}-${(serial += 1)}`),
     T: PDFHexString.fromText(ctx.author),
@@ -183,14 +196,14 @@ function addAnnot(ctx: Ctx, spec: AnnotSpec): PDFRef {
     C: rgbOf(spec.colour),
     P: ctx.page.ref,
     AP: { N: spec.ap },
-    ...(spec.width !== undefined
+    ...(spec.width !== undefined && !stamp
       ? { BS: { Type: "Border", W: spec.width, S: "S" } }
       : {}),
-    ...(spec.extra ?? {}),
+    ...(stamp ? { Name: "Hardhat" } : (spec.extra ?? {})),
   }) as PDFDict;
   if (spec.contents !== undefined)
     dict.set(PDFName.of("Contents"), PDFHexString.fromText(spec.contents));
-  if (spec.groupWith) {
+  if (spec.groupWith && !stamp) {
     dict.set(PDFName.of("IRT"), spec.groupWith);
     dict.set(PDFName.of("RT"), PDFName.of("Group"));
   }
@@ -212,6 +225,14 @@ const SUBJECTS: Record<Markup["tool"], string> = {
   text: "Callout",
 };
 
+/** A closed shape's light fill, as the sample page's variant writes it. */
+function fillOf(ctx: Ctx, colour: string): Record<string, unknown> {
+  const rgb = rgbOf(colour);
+  return ctx.variant === "opacity"
+    ? { IC: rgb, ca: SHAPE_FILL_OPACITY }
+    : { IC: rgb.map((c) => 1 - SHAPE_FILL_OPACITY * (1 - c)) };
+}
+
 function annotateMark(ctx: Ctx, mark: Markup) {
   if (mark.tool === "text") return annotateCallout(ctx, mark);
   const { size } = ctx;
@@ -227,7 +248,7 @@ function annotateMark(ctx: Ctx, mark: Markup) {
     ? `Highlight ${SUBJECTS[mark.tool].toLowerCase()}`
     : SUBJECTS[mark.tool];
   const base = { subject, rect, ap, colour: style.colour, width: style.width };
-  const fill = isFilled(mark, drawing) ? { IC: rgbOf(style.colour) } : {};
+  const fill = isFilled(mark, drawing) ? fillOf(ctx, style.colour) : {};
   const highlight = isHighlight(mark)
     ? { CA: style.opacity, BM: "Multiply" }
     : {};
@@ -295,7 +316,7 @@ function annotateMark(ctx: Ctx, mark: Markup) {
         subtype: "Polygon",
         extra: {
           Vertices: flat(ctx, corners()),
-          BE: { S: "C", I: 1 },
+          BE: { S: "C", I: 2 },
           IT: "PolygonCloud",
           ...fill,
           ...highlight,
@@ -346,20 +367,22 @@ function annotateCallout(ctx: Ctx, mark: Markup) {
   ];
   const [r, g, b] = rgbOf(mark.colour);
   const fs = metrics.fontSize.toFixed(2);
+  // Bluebeam fills a text box with C (round 1: the text vanished into it),
+  // so C is white; the border colour goes in DA as RG, the text's as rg.
   addAnnot(ctx, {
     subtype: "FreeText",
     subject: "Callout",
     rect,
     ap,
-    colour: mark.colour,
+    colour: "#ffffff",
     width: metrics.border,
     contents: mark.text ?? "",
     extra: {
-      DA: PDFString.of(`/Helv ${fs} Tf ${r} ${g} ${b} rg`),
+      DA: PDFString.of(`/Helv ${fs} Tf ${r} ${g} ${b} rg ${r} ${g} ${b} RG`),
       DS: PDFString.of(
         `font: Helvetica ${fs}pt; text-align:left; color:${mark.colour}`,
       ),
-      IC: [1, 1, 1],
+      IC: [r, g, b],
       RD: rd,
       ...(leader
         ? {
@@ -423,73 +446,129 @@ function annotateNotesBox(ctx: Ctx, markup: PageMarkup) {
     subject: "Notes box",
     rect,
     ap,
-    colour: northrop.markup.blue,
+    colour: "#ffffff",
     width: layout.borderWidth,
     contents: markup.boxLines.map((l) => l.text).join("\n"),
     extra: {
-      DA: PDFString.of(`/Helv ${fs} Tf 0 0 0 rg`),
+      DA: PDFString.of(
+        `/Helv ${fs} Tf 0 0 0 rg ${rgbOf(northrop.markup.blue).join(" ")} RG`,
+      ),
       DS: PDFString.of(`font: Helvetica ${fs}pt; text-align:left`),
       RC: PDFHexString.fromText(rc),
-      IC: [1, 1, 1],
     },
   });
 }
 
 /**
- * A pin and its arrows, grouped. Spike: instruction pins are Circle
- * annotations, observation pins Stamps, to see which Bluebeam handles better.
+ * A pin and its arrows. Round 1: Circle pins lost their letter when moved,
+ * and grouping (IRT) didn't move the arrows with the pin. Now a pin is a
+ * callout: a letter box (filled with the kind's colour, white letter) whose
+ * leader is the first arrow, so they move together and the tip can be
+ * dragged; any further arrows are lines of their own. On the stamp page the
+ * pin and all its arrows are one stamp.
  */
 function annotatePin(ctx: Ctx, item: PagePin) {
   const { size, fonts } = ctx;
   const pm = pinMetrics(size);
   const centre = { x: item.x * size.width, y: item.y * size.height };
-  const { bbox, rect } = bounds(ctx, [centre], pm.radius + pm.borderWidth);
-  const ap = appearance(ctx, bbox, (p) => drawPin(p, item, size, fonts));
+  const disc = [
+    { x: centre.x - pm.radius, y: centre.y - pm.radius },
+    { x: centre.x + pm.radius, y: centre.y + pm.radius },
+  ];
   const name = `${item.kind === "instruction" ? "Instruction" : "Observation"} ${item.letter}`;
-  const pin =
-    item.kind === "instruction"
-      ? addAnnot(ctx, {
-          subtype: "Circle",
-          subject: "Pin",
-          rect,
-          ap,
-          colour: "#ffffff",
-          width: pm.borderWidth,
-          contents: name,
-          extra: { IC: rgbOf(KIND_HEX.instruction) },
-        })
-      : addAnnot(ctx, {
-          subtype: "Stamp",
-          subject: "Pin",
-          rect,
-          ap,
-          colour: KIND_HEX.observation,
-          contents: name,
-          extra: { Name: "Pin" },
-        });
-  const am = { width: Math.min(size.width, size.height) * 0.0025 };
-  for (const arrow of item.arrows) {
+  const colour = KIND_HEX[item.kind];
+  const arrowWidth = Math.min(size.width, size.height) * 0.0025;
+  const arrows = item.arrows.flatMap((arrow) => {
     const tip = { x: arrow.x * size.width, y: arrow.y * size.height };
     const shape = arrowShape(centre, tip, size);
-    if (!shape) continue;
+    return shape ? [{ arrow, shape }] : [];
+  });
+  const shapePoints = (list: typeof arrows) =>
+    list.flatMap(({ shape }) => [...shape.line, ...shape.head]);
+  const pad = pm.borderWidth + arrowWidth;
+
+  if (ctx.variant === "stamp") {
+    const { bbox, rect } = bounds(ctx, [...disc, ...shapePoints(arrows)], pad);
+    const ap = appearance(ctx, bbox, (p) => {
+      drawPinArrows(p, item, size);
+      drawPin(p, item, size, fonts);
+    });
+    addAnnot(ctx, {
+      subtype: "Stamp",
+      subject: "Pin",
+      rect,
+      ap,
+      colour,
+      contents: name,
+    });
+    return;
+  }
+
+  const [first, ...rest] = arrows;
+  const lead = first ? [first] : [];
+  const { bbox, rect } = bounds(ctx, [...disc, ...shapePoints(lead)], pad);
+  const ap = appearance(ctx, bbox, (p) => {
+    drawPinArrows(p, { ...item, arrows: lead.map((a) => a.arrow) }, size);
+    drawPin(p, item, size, fonts);
+  });
+  const inner = bounds(ctx, disc, 0).rect;
+  const rd = [
+    inner[0] - rect[0],
+    inner[1] - rect[1],
+    rect[2] - inner[2],
+    rect[3] - inner[3],
+  ];
+  const [r, g, b] = rgbOf(colour);
+  const fs = pm.fontSize.toFixed(2);
+  const pin = addAnnot(ctx, {
+    subtype: "FreeText",
+    subject: `${name} pin`,
+    rect,
+    ap,
+    // The box fill (see annotateCallout): the kind's colour, white letter.
+    colour,
+    width: pm.borderWidth,
+    contents: item.letter,
+    extra: {
+      DA: PDFString.of(`/HeBo ${fs} Tf 1 1 1 rg 1 1 1 RG`),
+      DS: PDFString.of(
+        `font: Helvetica ${fs}pt; font-weight:bold; text-align:center; color:#FFFFFF`,
+      ),
+      Q: 1,
+      RD: rd,
+      ...(first
+        ? {
+            IT: "FreeTextCallout",
+            // Tip, elbow, then where it leaves the box.
+            CL: flat(ctx, [
+              first.shape.head[0],
+              ...first.shape.line.slice(1, -1).reverse(),
+              centre,
+            ]),
+            LE: "ClosedArrow",
+            IC: [r, g, b],
+          }
+        : {}),
+    },
+  });
+  for (const { arrow, shape } of rest) {
     const one = { ...item, arrows: [arrow] };
-    const a = bounds(ctx, [...shape.line, ...shape.head], am.width);
+    const a = bounds(ctx, [...shape.line, ...shape.head], arrowWidth);
     const arrowAp = appearance(ctx, a.bbox, (p) => drawPinArrows(p, one, size));
-    const colour = KIND_HEX[item.kind];
-    const ends = { LE: ["None", "ClosedArrow"], IC: rgbOf(colour) };
-    const elbow = shape.line.length > 2 ? [shape.line[1]] : [];
+    const ends = { LE: ["None", "ClosedArrow"], IC: [r, g, b] };
+    const elbow = shape.line.slice(1, -1);
     addAnnot(ctx, {
       subtype: elbow.length ? "PolyLine" : "Line",
       subject: "Pin arrow",
       rect: a.rect,
       ap: arrowAp,
       colour,
-      width: am.width,
+      width: arrowWidth,
       contents: name,
       groupWith: pin,
       extra: elbow.length
-        ? { Vertices: flat(ctx, [centre, ...elbow, tip]), ...ends }
-        : { L: flat(ctx, [centre, tip]), ...ends },
+        ? { Vertices: flat(ctx, [centre, ...elbow, shape.head[0]]), ...ends }
+        : { L: flat(ctx, [centre, shape.head[0]]), ...ends },
     });
   }
 }
@@ -503,6 +582,7 @@ export function annotatePageMarkup(
   markup: PageMarkup,
   fonts: MarkupFonts,
   author: string,
+  variant: SpikeVariant = "tint",
 ): void {
   const view = pageView(page.getCropBox(), page.getRotation().angle);
   const ctx: Ctx = {
@@ -513,6 +593,7 @@ export function annotatePageMarkup(
     author: author || northrop.name,
     fonts,
     now: new Date(),
+    variant,
   };
   for (const mark of markup.marks) annotateMark(ctx, mark);
   if (markup.pins.length > 0 || markup.boxLines.length > 1)

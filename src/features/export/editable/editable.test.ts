@@ -1,6 +1,14 @@
 import "fake-indexeddb/auto";
 import { writeFileSync } from "node:fs";
-import { PDFDict, PDFHexString, PDFDocument, PDFName, PDFRef } from "pdf-lib";
+import {
+  PDFDict,
+  PDFHexString,
+  PDFDocument,
+  PDFName,
+  PDFRef,
+  StandardFonts,
+  rgb,
+} from "pdf-lib";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { addDrawing } from "../../../db/drawings";
 import { createInspection, emptyClient } from "../../../db/inspections";
@@ -195,9 +203,6 @@ test("editable PDF: memo fields as form fields, markup as annotations", async ()
     () => {},
     { editable: true },
   );
-  // npx vitest run editable with BLUEBEAM_SPIKE_OUT=<file> saves the sample.
-  const out = process.env.BLUEBEAM_SPIKE_OUT;
-  if (out) writeFileSync(out, pack.bytes);
   expect(pack.filename).toBe(
     "SY000001-SIM001-A-Level 3 slab reinforcement - editable.pdf",
   );
@@ -244,12 +249,76 @@ test("editable PDF: memo fields as form fields, markup as annotations", async ()
       "/FreeText Callout",
       "/FreeText Callout",
       "/FreeText Notes box",
-      "/Circle Pin",
-      "/PolyLine Pin arrow",
-      "/Circle Pin",
-      "/Line Pin arrow",
-      "/Stamp Pin",
-      "/PolyLine Pin arrow",
+      "/FreeText Instruction A pin",
+      "/FreeText Instruction B pin",
+      "/FreeText Observation A pin",
     ].sort(),
   );
+});
+
+/** Each annotation on the pack's first drawing page: subtype, subject. */
+function pageAnnots(doc: PDFDocument, index: number) {
+  return doc
+    .getPages()
+    [index].node.Annots()!
+    .asArray()
+    .map((ref) => doc.context.lookup(ref as PDFRef) as PDFDict);
+}
+
+test("editable PDF spike round 2: opacity and stamp variants", async () => {
+  const inspection = await sampleInspection();
+  const data = (await loadPackData(db, inspection.id))!;
+  const assets = await loadTestMemoAssets();
+  const build = (variant: "tint" | "opacity" | "stamp") =>
+    buildPack(data, assets, blobLoader(db), () => {}, {
+      editable: true,
+      variant,
+    });
+  const [tint, opacity, stamp] = await Promise.all([
+    build("tint"),
+    build("opacity"),
+    build("stamp"),
+  ]);
+  const opacityDoc = await PDFDocument.load(opacity.bytes);
+  const filled = pageAnnots(opacityDoc, 1).filter((a) =>
+    a.get(PDFName.of("ca")),
+  );
+  // The closed shapes: both rectangles, ellipse, cloud, polygon and oval.
+  expect(filled).toHaveLength(6);
+  const stampDoc = await PDFDocument.load(stamp.bytes);
+  const subtypes = pageAnnots(stampDoc, 1).map((a) =>
+    String(a.get(PDFName.of("Subtype"))),
+  );
+  expect(new Set(subtypes)).toEqual(new Set(["/Stamp"]));
+  expect(subtypes).toHaveLength(17);
+
+  // npx vitest run editable with BLUEBEAM_SPIKE_OUT=<file> saves the sample:
+  // the memo, then the drawing page once per variant, each labelled.
+  const out = process.env.BLUEBEAM_SPIKE_OUT;
+  if (!out) return;
+  const sample = await PDFDocument.load(tint.bytes);
+  // Keep the memo (page 1) and the drawing page; drop any photo pages.
+  while (sample.getPageCount() > 2) sample.removePage(2);
+  for (const doc of [opacityDoc, stampDoc]) {
+    const [copied] = await sample.copyPages(doc, [1]);
+    sample.addPage(copied);
+  }
+  const font = await sample.embedFont(StandardFonts.HelveticaBold);
+  const labels = [
+    "PAGE 2 - VERSION A: pale solid fill; pins as callouts",
+    "PAGE 3 - VERSION B: real colour at 10% fill opacity; pins as callouts",
+    "PAGE 4 - VERSION C: every markup a stamp (keeps its look; can't restyle)",
+  ];
+  labels.forEach((text, i) => {
+    const page = sample.getPage(i + 1);
+    const { width, height } = page.getSize();
+    page.drawText(text, {
+      x: width * 0.03,
+      y: height * 0.02,
+      size: height * 0.012,
+      font,
+      color: rgb(0.85, 0.1, 0.2),
+    });
+  });
+  writeFileSync(out, await sample.save());
 });

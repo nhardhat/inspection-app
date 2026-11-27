@@ -45,7 +45,11 @@ export async function buildPack(
    * Editable PDF for Bluebeam (spike, feedback round 1 item 7): memo
    * fields as form fields, markup as annotations.
    */
-  options: { editable?: boolean } = {},
+  options: {
+    editable?: boolean;
+    /** Spike round 2: which way the annotations are written (tests only). */
+    variant?: "tint" | "opacity" | "stamp";
+  } = {},
 ): Promise<Pack> {
   const { inspection, memo } = data;
   const pinned = pinnedPages(data.drawings, data.items, data.marks);
@@ -105,7 +109,13 @@ export async function buildPack(
     markupFonts,
     editable
       ? (page, markup, fonts) =>
-          editable.annotatePageMarkup(page, markup, fonts, inspection.inspector)
+          editable.annotatePageMarkup(
+            page,
+            markup,
+            fonts,
+            inspection.inspector,
+            options.variant,
+          )
       : undefined,
   );
 
