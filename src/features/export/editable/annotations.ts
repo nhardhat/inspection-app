@@ -18,6 +18,7 @@ import {
   PDFPage,
   PDFRef,
   PDFString,
+  rgb,
   type PDFDocument,
 } from "pdf-lib";
 import { northrop } from "../../../brand/northrop";
@@ -56,14 +57,24 @@ import type { PagePin } from "../packContents";
 type Size = { width: number; height: number };
 
 /**
- * Spike round 2 (engineer, 2026-11-27): moved markups were redrawn by
- * Bluebeam from their dictionaries, so each sample page tries a variant.
- * "tint": shapes filled with a solid pale colour; "opacity": the real
- * colour at 10% fill opacity (ca); both with pins as callouts (the tip can
- * be dragged). "stamp": every markup a stamp, which Bluebeam never redraws
- * (looks stay; colour, width and text can't be changed there).
+ * Moved markups are redrawn by Bluebeam from their dictionaries, so they
+ * follow how Bluebeam writes its own (round 4, from the engineer's
+ * reference PDF and tool chests, 2026-12-03): fill opacity as FillOpacity
+ * (it ignores ca), groups by GroupNesting names, arrowhead size as LES, a
+ * text box's border and leader in its text colour (DA rg), C its fill, and
+ * pins as circle callouts (Shape Circle). "stamp": every markup a stamp,
+ * which Bluebeam never redraws (looks stay; can't be restyled there).
  */
-export type SpikeVariant = "tint" | "opacity" | "stamp";
+export type SpikeVariant = "bluebeam" | "stamp";
+
+/** Bluebeam's arrowhead size (LES) for the app's arrows. */
+const HEAD_SIZE = 0.5;
+
+/** An annotation name like Bluebeam's: 16 capital letters. */
+function newName(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return String.fromCharCode(...[...bytes].map((b) => 65 + (b % 26)));
+}
 
 interface Ctx {
   doc: PDFDocument;
@@ -178,8 +189,6 @@ interface AnnotSpec {
   extra?: Record<string, unknown>;
 }
 
-let serial = 0;
-
 function addAnnot(ctx: Ctx, spec: AnnotSpec): PDFRef {
   const { context } = ctx.doc;
   const stamp = ctx.variant === "stamp";
@@ -187,7 +196,7 @@ function addAnnot(ctx: Ctx, spec: AnnotSpec): PDFRef {
     Type: "Annot",
     Subtype: stamp ? "Stamp" : spec.subtype,
     Rect: spec.rect,
-    NM: PDFString.of(`hardhat-${Date.now().toString(36)}-${(serial += 1)}`),
+    NM: PDFString.of(newName()),
     T: PDFHexString.fromText(ctx.author),
     Subj: PDFHexString.fromText(spec.subject),
     M: PDFString.fromDate(ctx.now),
@@ -204,8 +213,22 @@ function addAnnot(ctx: Ctx, spec: AnnotSpec): PDFRef {
   if (spec.contents !== undefined)
     dict.set(PDFName.of("Contents"), PDFHexString.fromText(spec.contents));
   if (spec.groupWith && !stamp) {
+    // As Bluebeam groups: the member points at the group's first markup
+    // (IRT, RT Group), which lists every member's name in GroupNesting.
     dict.set(PDFName.of("IRT"), spec.groupWith);
     dict.set(PDFName.of("RT"), PDFName.of("Group"));
+    const head = context.lookup(spec.groupWith, PDFDict);
+    const nameOf = (d: PDFDict) =>
+      PDFName.of(d.lookup(PDFName.of("NM"), PDFString).asString());
+    let nesting = head.lookupMaybe(PDFName.of("GroupNesting"), PDFArray);
+    if (!nesting) {
+      nesting = context.obj([
+        head.lookup(PDFName.of("Subj")),
+        nameOf(head),
+      ]) as PDFArray;
+      head.set(PDFName.of("GroupNesting"), nesting);
+    }
+    nesting.push(nameOf(dict));
   }
   const ref = context.register(dict);
   ctx.page.node.addAnnot(ref);
@@ -225,12 +248,9 @@ const SUBJECTS: Record<Markup["tool"], string> = {
   text: "Callout",
 };
 
-/** A closed shape's light fill, as the sample page's variant writes it. */
-function fillOf(ctx: Ctx, colour: string): Record<string, unknown> {
-  const rgb = rgbOf(colour);
-  return ctx.variant === "opacity"
-    ? { IC: rgb, ca: SHAPE_FILL_OPACITY }
-    : { IC: rgb.map((c) => 1 - SHAPE_FILL_OPACITY * (1 - c)) };
+/** A closed shape's light fill: Bluebeam's own fill opacity key. */
+function fillOf(colour: string): Record<string, unknown> {
+  return { IC: rgbOf(colour), FillOpacity: SHAPE_FILL_OPACITY };
 }
 
 function annotateMark(ctx: Ctx, mark: Markup) {
@@ -248,7 +268,7 @@ function annotateMark(ctx: Ctx, mark: Markup) {
     ? `Highlight ${SUBJECTS[mark.tool].toLowerCase()}`
     : SUBJECTS[mark.tool];
   const base = { subject, rect, ap, colour: style.colour, width: style.width };
-  const fill = isFilled(mark, drawing) ? fillOf(ctx, style.colour) : {};
+  const fill = isFilled(mark, drawing) ? fillOf(style.colour) : {};
   const highlight = isHighlight(mark)
     ? { CA: style.opacity, BM: "Multiply" }
     : {};
@@ -282,6 +302,9 @@ function annotateMark(ctx: Ctx, mark: Markup) {
         extra: {
           L: flat(ctx, [page[0], page[page.length - 1]]),
           LE: ["None", mark.tool === "arrow" ? "ClosedArrow" : "None"],
+          ...(mark.tool === "arrow"
+            ? { IT: "LineArrow", LES: [0, HEAD_SIZE] }
+            : {}),
           IC: rgbOf(style.colour),
           ...highlight,
         },
@@ -368,7 +391,7 @@ function annotateCallout(ctx: Ctx, mark: Markup) {
   const [r, g, b] = rgbOf(mark.colour);
   const fs = metrics.fontSize.toFixed(2);
   // Bluebeam fills a text box with C (round 1: the text vanished into it),
-  // so C is white; the border colour goes in DA as RG, the text's as rg.
+  // so C is white; it draws the border and leader in the text colour.
   addAnnot(ctx, {
     subtype: "FreeText",
     subject: "Callout",
@@ -378,7 +401,7 @@ function annotateCallout(ctx: Ctx, mark: Markup) {
     width: metrics.border,
     contents: mark.text ?? "",
     extra: {
-      DA: PDFString.of(`/Helv ${fs} Tf ${r} ${g} ${b} rg ${r} ${g} ${b} RG`),
+      DA: PDFString.of(`${r} ${g} ${b} rg /Helv ${fs} Tf`),
       DS: PDFString.of(
         `font: Helvetica ${fs}pt; text-align:left; color:${mark.colour}`,
       ),
@@ -394,6 +417,7 @@ function annotateCallout(ctx: Ctx, mark: Markup) {
               leader.points[0],
             ]),
             LE: "ClosedArrow",
+            LES: HEAD_SIZE,
           }
         : {}),
     },
@@ -450,8 +474,10 @@ function annotateNotesBox(ctx: Ctx, markup: PageMarkup) {
     width: layout.borderWidth,
     contents: markup.boxLines.map((l) => l.text).join("\n"),
     extra: {
+      // The border takes the text colour: blue, like the app's box; RC
+      // keeps each line's own colour.
       DA: PDFString.of(
-        `/Helv ${fs} Tf 0 0 0 rg ${rgbOf(northrop.markup.blue).join(" ")} RG`,
+        `${rgbOf(northrop.markup.blue).join(" ")} rg /Helv ${fs} Tf`,
       ),
       DS: PDFString.of(`font: Helvetica ${fs}pt; text-align:left`),
       RC: PDFHexString.fromText(rc),
@@ -460,12 +486,13 @@ function annotateNotesBox(ctx: Ctx, markup: PageMarkup) {
 }
 
 /**
- * A pin and its arrows. Round 1: Circle pins lost their letter when moved,
- * and grouping (IRT) didn't move the arrows with the pin. Now a pin is a
- * callout: a letter box (filled with the kind's colour, white letter) whose
- * leader is the first arrow, so they move together and the tip can be
- * dragged; any further arrows are lines of their own. On the stamp page the
- * pin and all its arrows are one stamp.
+ * A pin and its arrows, as the engineer's Bluebeam pin tool: a callout
+ * shaped as a circle (Shape Circle), white inside, with the letter, border
+ * and leader in the kind's colour (Bluebeam draws a callout's border and
+ * leader in its text colour, so a filled pin with a white letter would get
+ * a white leader). The first arrow is the leader, so it moves with the pin
+ * and its tip can be dragged; further arrows are lines grouped with it.
+ * On the stamp page the pin and its arrows are one stamp, as in the app.
  */
 function annotatePin(ctx: Ctx, item: PagePin) {
   const { size, fonts } = ctx;
@@ -507,9 +534,32 @@ function annotatePin(ctx: Ctx, item: PagePin) {
   const [first, ...rest] = arrows;
   const lead = first ? [first] : [];
   const { bbox, rect } = bounds(ctx, [...disc, ...shapePoints(lead)], pad);
+  const [r, g, b] = rgbOf(colour);
+  const kind = rgb(r, g, b);
+  // Looks as Bluebeam will draw it: white circle, letter and border in the
+  // kind's colour, then the leader.
   const ap = appearance(ctx, bbox, (p) => {
     drawPinArrows(p, { ...item, arrows: lead.map((a) => a.arrow) }, size);
-    drawPin(p, item, size, fonts);
+    const at = { x: centre.x, y: size.height - centre.y };
+    p.drawCircle({
+      ...at,
+      size: pm.radius,
+      color: rgb(1, 1, 1),
+      borderColor: kind,
+      borderWidth: arrowWidth,
+    });
+    const letter = toEncodable(item.letter, fonts.bold);
+    const fontSize = Math.min(
+      pm.fontSize,
+      (pm.radius * 1.5) / (fonts.bold.widthOfTextAtSize(letter, 1) || 1),
+    );
+    p.drawText(letter, {
+      x: at.x - fonts.bold.widthOfTextAtSize(letter, fontSize) / 2,
+      y: at.y - fonts.bold.heightAtSize(fontSize, { descender: false }) / 2,
+      size: fontSize,
+      font: fonts.bold,
+      color: kind,
+    });
   });
   const inner = bounds(ctx, disc, 0).rect;
   const rd = [
@@ -518,37 +568,35 @@ function annotatePin(ctx: Ctx, item: PagePin) {
     rect[2] - inner[2],
     rect[3] - inner[3],
   ];
-  const [r, g, b] = rgbOf(colour);
   const fs = pm.fontSize.toFixed(2);
+  const style = `font:bold Helvetica ${fs}pt; text-align:center; text-valign:middle; margin:0pt; color:${colour}`;
   const pin = addAnnot(ctx, {
     subtype: "FreeText",
     subject: `${name} pin`,
     rect,
     ap,
-    // The box fill (see annotateCallout): the kind's colour, white letter.
-    // RG colours the border and the leader (round 2: white RG hid the
-    // leader); the width is the arrow's (the border matches the fill).
-    colour,
+    colour: "#ffffff",
     width: arrowWidth,
     contents: item.letter,
     extra: {
-      DA: PDFString.of(`/HeBo ${fs} Tf 1 1 1 rg ${r} ${g} ${b} RG`),
-      DS: PDFString.of(
-        `font: Helvetica ${fs}pt; font-weight:bold; text-align:center; color:#FFFFFF`,
+      DA: PDFString.of(`${r} ${g} ${b} rg /Helv ${fs} Tf`),
+      DS: PDFString.of(style),
+      RC: PDFHexString.fromText(
+        `<?xml version="1.0"?><body xmlns="http://www.w3.org/1999/xhtml" xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/" xfa:APIVersion="BluebeamPDFRevu:2018" xfa:spec="2.2.0" style="${style}"><p style="text-align:center; font-weight:bold">${item.letter}</p></body>`,
       ),
-      Q: 1,
+      Shape: "Circle",
       RD: rd,
       ...(first
         ? {
             IT: "FreeTextCallout",
-            // Tip, elbow, then where it leaves the box.
+            // Tip, elbow, then the pin's centre.
             CL: flat(ctx, [
               first.shape.head[0],
               ...first.shape.line.slice(1, -1).reverse(),
               centre,
             ]),
             LE: "ClosedArrow",
-            IC: [r, g, b],
+            LES: HEAD_SIZE,
           }
         : {}),
     },
@@ -557,7 +605,11 @@ function annotatePin(ctx: Ctx, item: PagePin) {
     const one = { ...item, arrows: [arrow] };
     const a = bounds(ctx, [...shape.line, ...shape.head], arrowWidth);
     const arrowAp = appearance(ctx, a.bbox, (p) => drawPinArrows(p, one, size));
-    const ends = { LE: ["None", "ClosedArrow"], IC: [r, g, b] };
+    const ends = {
+      LE: ["None", "ClosedArrow"],
+      LES: [0, HEAD_SIZE],
+      IC: [r, g, b],
+    };
     const elbow = shape.line.slice(1, -1);
     addAnnot(ctx, {
       subtype: elbow.length ? "PolyLine" : "Line",
@@ -570,8 +622,14 @@ function annotatePin(ctx: Ctx, item: PagePin) {
       groupWith: pin,
       extra: elbow.length
         ? { Vertices: flat(ctx, [centre, ...elbow, shape.head[0]]), ...ends }
-        : { L: flat(ctx, [centre, shape.head[0]]), ...ends },
+        : { L: flat(ctx, [centre, shape.head[0]]), IT: "LineArrow", ...ends },
     });
+  }
+  // The pin on top of its other arrows, as in the app.
+  if (rest.length > 0) {
+    const annots = ctx.page.node.Annots()!;
+    annots.remove(annots.indexOf(pin)!);
+    annots.push(pin);
   }
 }
 
@@ -584,7 +642,7 @@ export function annotatePageMarkup(
   markup: PageMarkup,
   fonts: MarkupFonts,
   author: string,
-  variant: SpikeVariant = "tint",
+  variant: SpikeVariant = "bluebeam",
 ): void {
   const view = pageView(page.getCropBox(), page.getRotation().angle);
   const ctx: Ctx = {

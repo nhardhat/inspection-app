@@ -1,11 +1,13 @@
 import "fake-indexeddb/auto";
 import { writeFileSync } from "node:fs";
 import {
+  PDFArray,
   PDFDict,
   PDFHexString,
   PDFDocument,
   PDFName,
   PDFRef,
+  PDFString,
   StandardFonts,
   rgb,
 } from "pdf-lib";
@@ -160,16 +162,20 @@ async function sampleInspection() {
     x: number,
     y: number,
     text: string,
-    tip: { x: number; y: number },
+    tip: { x: number; y: number } | { x: number; y: number }[],
     kind?: "observation",
   ) => {
     const item = await createItem(db, { ...on, x, y, kind }, box);
     await updateItem(db, item.id, {
       text,
-      arrows: [{ id: crypto.randomUUID(), ...tip }],
+      arrows: [tip].flat().map((t) => ({ id: crypto.randomUUID(), ...t })),
     });
   };
-  await pin(0.7, 0.5, "Add N12 bar at grid 2/B", { x: 0.78, y: 0.62 });
+  // Instruction A has a second arrow (grouped with the pin in Bluebeam).
+  await pin(0.7, 0.5, "Add N12 bar at grid 2/B", [
+    { x: 0.78, y: 0.62 },
+    { x: 0.7, y: 0.4 },
+  ]);
   await pin(0.25, 0.7, "Prop spacing per shop drawing", { x: 0.25, y: 0.8 });
   await pin(
     0.6,
@@ -250,6 +256,7 @@ test("editable PDF: memo fields as form fields, markup as annotations", async ()
       "/FreeText Callout",
       "/FreeText Notes box",
       "/FreeText Instruction A pin",
+      "/Line Pin arrow",
       "/FreeText Instruction B pin",
       "/FreeText Observation A pin",
     ].sort(),
@@ -265,26 +272,44 @@ function pageAnnots(doc: PDFDocument, index: number) {
     .map((ref) => doc.context.lookup(ref as PDFRef) as PDFDict);
 }
 
-test("editable PDF spike round 2: opacity and stamp variants", async () => {
+test("editable PDF: as Bluebeam writes markups; the stamp page", async () => {
   const inspection = await sampleInspection();
   const data = (await loadPackData(db, inspection.id))!;
   const assets = await loadTestMemoAssets();
-  const build = (variant: "tint" | "opacity" | "stamp") =>
+  const build = (variant: "bluebeam" | "stamp") =>
     buildPack(data, assets, blobLoader(db), () => {}, {
       editable: true,
       variant,
     });
-  const [tint, opacity, stamp] = await Promise.all([
-    build("tint"),
-    build("opacity"),
+  const [bluebeam, stamp] = await Promise.all([
+    build("bluebeam"),
     build("stamp"),
   ]);
-  const opacityDoc = await PDFDocument.load(opacity.bytes);
-  const filled = pageAnnots(opacityDoc, 1).filter((a) =>
-    a.get(PDFName.of("ca")),
-  );
+  const doc = await PDFDocument.load(bluebeam.bytes);
+  const annots = pageAnnots(doc, 1);
+  const filled = annots.filter((a) => a.get(PDFName.of("FillOpacity")));
   // The closed shapes: both rectangles, ellipse, cloud, polygon and oval.
   expect(filled).toHaveLength(6);
+  const nameOf = (a: PDFDict) =>
+    (a.get(PDFName.of("NM")) as PDFString).asString();
+  for (const a of annots) expect(nameOf(a)).toMatch(/^[A-Z]{16}$/);
+  // Pins are circle callouts; Instruction A's second arrow is grouped.
+  const pinA = annots.find(
+    (a) =>
+      (a.get(PDFName.of("Subj")) as PDFHexString).decodeText() ===
+      "Instruction A pin",
+  )!;
+  expect(String(pinA.get(PDFName.of("Shape")))).toBe("/Circle");
+  const arrow = annots.find(
+    (a) => String(a.get(PDFName.of("RT"))) === "/Group",
+  )!;
+  expect(doc.context.lookup(arrow.get(PDFName.of("IRT")))).toBe(pinA);
+  const nesting = pinA.lookup(PDFName.of("GroupNesting"), PDFArray);
+  expect(nesting.asArray().slice(1).map(String)).toEqual([
+    `/${nameOf(pinA)}`,
+    `/${nameOf(arrow)}`,
+  ]);
+
   const stampDoc = await PDFDocument.load(stamp.bytes);
   const subtypes = pageAnnots(stampDoc, 1).map((a) =>
     String(a.get(PDFName.of("Subtype"))),
@@ -293,24 +318,20 @@ test("editable PDF spike round 2: opacity and stamp variants", async () => {
   expect(subtypes).toHaveLength(17);
 
   // npx vitest run editable with BLUEBEAM_SPIKE_OUT=<file> saves the sample:
-  // the memo, then the drawing page once per variant, each labelled.
+  // the memo, the drawing page as Bluebeam markups, then as stamps.
   const out = process.env.BLUEBEAM_SPIKE_OUT;
   if (!out) return;
-  const sample = await PDFDocument.load(tint.bytes);
   // Keep the memo (page 1) and the drawing page; drop any photo pages.
-  while (sample.getPageCount() > 2) sample.removePage(2);
-  for (const doc of [opacityDoc, stampDoc]) {
-    const [copied] = await sample.copyPages(doc, [1]);
-    sample.addPage(copied);
-  }
-  const font = await sample.embedFont(StandardFonts.HelveticaBold);
+  while (doc.getPageCount() > 2) doc.removePage(2);
+  const [copied] = await doc.copyPages(stampDoc, [1]);
+  doc.addPage(copied);
+  const font = await doc.embedFont(StandardFonts.HelveticaBold);
   const labels = [
-    "PAGE 2 - VERSION A: pale solid fill; pins as callouts",
-    "PAGE 3 - VERSION B: real colour at 10% fill opacity; pins as callouts",
-    "PAGE 4 - VERSION C: every markup a stamp (keeps its look; can't restyle)",
+    "PAGE 2 - BLUEBEAM MARKUPS (written the way Bluebeam writes its own)",
+    "PAGE 3 - STAMPS (keep their look; can't restyle)",
   ];
   labels.forEach((text, i) => {
-    const page = sample.getPage(i + 1);
+    const page = doc.getPage(i + 1);
     const { width, height } = page.getSize();
     page.drawText(text, {
       x: width * 0.03,
@@ -320,5 +341,5 @@ test("editable PDF spike round 2: opacity and stamp variants", async () => {
       color: rgb(0.85, 0.1, 0.2),
     });
   });
-  writeFileSync(out, await sample.save());
+  writeFileSync(out, await doc.save());
 });

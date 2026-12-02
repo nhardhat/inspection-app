@@ -48,7 +48,7 @@ export async function buildPack(
   options: {
     editable?: boolean;
     /** Spike round 2: which way the annotations are written (tests only). */
-    variant?: "tint" | "opacity" | "stamp";
+    variant?: "bluebeam" | "stamp";
   } = {},
 ): Promise<Pack> {
   const { inspection, memo } = data;
