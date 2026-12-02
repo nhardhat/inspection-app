@@ -526,11 +526,13 @@ function annotatePin(ctx: Ctx, item: PagePin) {
     rect,
     ap,
     // The box fill (see annotateCallout): the kind's colour, white letter.
+    // RG colours the border and the leader (round 2: white RG hid the
+    // leader); the width is the arrow's (the border matches the fill).
     colour,
-    width: pm.borderWidth,
+    width: arrowWidth,
     contents: item.letter,
     extra: {
-      DA: PDFString.of(`/HeBo ${fs} Tf 1 1 1 rg 1 1 1 RG`),
+      DA: PDFString.of(`/HeBo ${fs} Tf 1 1 1 rg ${r} ${g} ${b} RG`),
       DS: PDFString.of(
         `font: Helvetica ${fs}pt; font-weight:bold; text-align:center; color:#FFFFFF`,
       ),
