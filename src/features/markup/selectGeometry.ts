@@ -115,8 +115,7 @@ export function pickMark<M extends SelectMark>(
         p.y <= grown.y + grown.height + reach;
       if (inBox || insideCallout(mark, page, p)) return mark;
     }
-    if (touchesMark(mark, page, p, reach))
-      return mark;
+    if (touchesMark(mark, page, p, reach)) return mark;
   }
   return null;
 }

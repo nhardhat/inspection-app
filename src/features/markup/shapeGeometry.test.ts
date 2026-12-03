@@ -1,11 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { Markup } from "../../db/types";
-import {
-  drawMark,
-  markWidth,
-  shapeDrawing,
-  touchesMark,
-} from "./markGeometry";
+import { drawMark, markWidth, shapeDrawing, touchesMark } from "./markGeometry";
 
 const A3 = { width: 1191, height: 842 };
 

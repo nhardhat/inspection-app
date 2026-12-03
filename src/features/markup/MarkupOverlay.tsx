@@ -1,9 +1,6 @@
 import { memo, useMemo } from "react";
 import { useViewerCoords } from "../drawings/viewer/viewerCoords";
-import {
-  drawMark,
-  markStyle,
-} from "./markGeometry";
+import { drawMark, markStyle } from "./markGeometry";
 import type { DocMark } from "./tools";
 
 /**

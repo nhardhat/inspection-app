@@ -21,11 +21,7 @@ import {
   type Size,
   type ViewTransform,
 } from "../viewer/viewTransform";
-import {
-  drawMark,
-  markStyle,
-  isHighlight,
-} from "../../markup/markGeometry";
+import { drawMark, markStyle, isHighlight } from "../../markup/markGeometry";
 import { layoutCallout } from "../../markup/calloutGeometry";
 import { measureArial } from "../../markup/measureText";
 import type { DocMark } from "../../markup/tools";

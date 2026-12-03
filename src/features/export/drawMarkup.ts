@@ -25,11 +25,7 @@ import {
   type BoxLine,
 } from "../drawings/observationBox";
 import type { Point } from "../drawings/viewer/viewTransform";
-import {
-  drawMark,
-  markStyle,
-  isHighlight,
-} from "../markup/markGeometry";
+import { drawMark, markStyle, isHighlight } from "../markup/markGeometry";
 import { layoutCallout } from "../markup/calloutGeometry";
 import { toEncodable } from "../memo/pdf/text";
 import { layoutNotesBox, pageView } from "./markupGeometry";
