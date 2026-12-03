@@ -1379,6 +1379,8 @@ dl.facts dd {
   position: absolute;
   z-index: 3;
   margin: 0;
+  /* Exactly the drawn box, not the 44 px touch minimum for fields. */
+  min-height: 0;
   box-sizing: border-box;
   transform-origin: 0 0;
   border-style: solid;

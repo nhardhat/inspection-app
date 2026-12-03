@@ -2302,9 +2302,14 @@ test("text callouts: hold and drag for a leader, tap for a box, select then edit
   await expect(callouts).toHaveCount(1);
   await expect(callouts.first()).toHaveAttribute("aria-label", "LAP 600 MIN");
   // The point is to the right: a dog leg out of the box's right side.
-  const leader = callouts.first().locator("polyline");
-  await expect(leader).toHaveCount(1);
+  // Its line, then its open head (arm, tip, arm), as Bluebeam draws it.
+  const strokes = callouts.first().locator("polyline");
+  await expect(strokes).toHaveCount(2);
+  const leader = strokes.first();
   expect((await leader.getAttribute("points"))!.split(" ")).toHaveLength(3);
+  expect(
+    (await strokes.nth(1).getAttribute("points"))!.split(" "),
+  ).toHaveLength(3);
 
   // A quick drag with Text on (no hold) places nothing.
   await textTool.click();
@@ -2689,7 +2694,8 @@ test("select: a callout tapped again opens for typing; its tip and width handles
     .toBeGreaterThan(height);
 
   // The tip handle re-points the arrow.
-  const leader = callout.locator("polyline");
+  // The leader's line (its open head is the second polyline).
+  const leader = callout.locator("polyline").first();
   const before = (await leader.getAttribute("points"))!;
   const tip = (await page.getByTestId("handle-tip").boundingBox())!;
   await page.mouse.move(tip.x + tip.width / 2, tip.y + tip.height / 2);

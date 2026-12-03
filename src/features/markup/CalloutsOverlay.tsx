@@ -1,3 +1,4 @@
+import { FIRST_BASELINE } from "./bluebeamGeometry";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useViewerCoords } from "../drawings/viewer/viewerCoords";
 import type { Point, Size } from "../drawings/viewer/viewTransform";
@@ -402,6 +403,15 @@ function Leader({
   );
 }
 
+/** How far below Bluebeam's first baseline CSS puts it (Arial's metrics). */
+function cssShift(m: { fontSize: number; lineHeight: number }): number {
+  const ascent = 0.905;
+  const content = 0.905 + 0.212;
+  const baseline =
+    (m.lineHeight - content * m.fontSize) / 2 + ascent * m.fontSize;
+  return baseline - FIRST_BASELINE * m.fontSize;
+}
+
 /** The box being typed in: grows as the text does, then wraps. */
 function CalloutEditor({
   draft,
@@ -440,7 +450,10 @@ function CalloutEditor({
         height: box.height * k,
         fontSize: m.fontSize * k,
         lineHeight: `${m.lineHeight * k}px`,
-        padding: m.padding * k,
+        // CSS puts Arial's baseline lower in a line than Bluebeam does and
+        // leaves line spacing under the last line: the padding makes up the
+        // difference so the box and text sit exactly as drawn.
+        padding: `${(m.padding - cssShift(m)) * k}px ${m.padding * k}px ${(m.padding - (m.lineHeight - m.fontSize) + cssShift(m)) * k}px`,
         borderWidth: m.border * k,
         borderColor: draft.colour,
         color: draft.colour,

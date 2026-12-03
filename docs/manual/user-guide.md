@@ -103,9 +103,9 @@ On Pre-inspection, the **Inspection type** buttons (General concrete, piling, st
 Each tool is a toggle: tap it to turn it on, tap again to turn it off. With a drawing tool on, the **Pencil draws** and a **finger scrolls**. (No Pencil? Turn on **Draw with finger**: one finger draws, two scroll.)
 
 - **Pen** and **Highlighter:** pick a weight and a colour slot. Tap the colour in use again for more colours.
-- **Shapes:** line, arrow, rectangle, ellipse, revision cloud. Drag from corner to corner.
+- **Shapes:** line, arrow, rectangle, ellipse, revision cloud. Drag from corner to corner. They're drawn as Bluebeam draws them (outlines, open arrowheads, Bluebeam's cloud scallops), so a drawing looks the same in the app, the PDF and Bluebeam. **Thin, medium and thick** are 1, 2 and 4 pt on any sheet.
 - **Draw and hold:** draw a shape freehand and hold the Pencil still at the end: it snaps to a clean line, circle, rectangle, triangle or polygon. Keep pressing and drag to make it bigger or smaller.
-- **Eraser:** rub over a mark to remove it. Tap inside a filled shape to take its fill off.
+- **Eraser:** rub over a mark to remove it. Shapes are outlines, so rub over the outline.
 - **Text:** tap for a text box, or tap and hold on the spot you mean, then drag the box out to a clear place: its arrow points back to the spot. Type in capitals as you like; tap elsewhere to finish.
 
 ![Markup on the drawing|210](shots/markup.jpg)
@@ -181,4 +181,4 @@ Under it, **Export Word** makes the memo as an editable Word document (with the 
 - **Draw and hold:** straight line, or a clean shape from a closed stroke; keep dragging to resize it.
 - **Text tool:** tap for a box; tap, hold on the spot and drag the box out for one with an arrow.
 - **Select tool:** tap a mark, or loop round several; drag inside the box to move; drag the round handle to rotate.
-- **Eraser:** rub to remove; tap inside a shape to take its fill off.
+- **Eraser:** rub to remove (a shape by its outline).
