@@ -59,7 +59,7 @@ It is a **proof of concept**, built for one engineer and tested on a real iPad t
 
 - A full-width toolbar: Pin, Pen, Eraser, Highlighter, line, arrow, rectangle, ellipse, revision cloud, text callout, Select and Draw with finger.
 - Strokes follow the Pencil exactly. Colours come in editable slots (fluoro for the highlighter); three weights per tool (pen and shapes 1, 2 and 4 pt).
-- **Looks as in Bluebeam:** pins, arrowheads, shapes, clouds and callouts are drawn the way the Hardhat tool chest draws them in Bluebeam Revu, so the app, the PDF pack and Bluebeam match. Shapes are outlines (no fill). The notes box keeps its own look for now.
+- **Looks as in Bluebeam:** pins, arrowheads, shapes, clouds and callouts are drawn the way the Hardhat tool chest draws them in Bluebeam Revu, so the app, the PDF pack and Bluebeam match. Shapes are outlines (no fill). Callouts have their own thin, medium or thick border.
 - **Draw and hold:** a stroke held still at its end becomes a straight line, or a clean circle, ellipse, rectangle, triangle or polygon, which can be resized before lifting.
 - **Text callouts** with a drafting-style dog-leg arrow, placed and moved like pins.
 - **Select** by tap or loop: move, resize, **rotate** (one shape or a group), recolour, change weight, duplicate or delete; callouts can be edited from Select.
@@ -89,7 +89,7 @@ It is a **proof of concept**, built for one engineer and tested on a real iPad t
 
 ## Export and backup
 
-- **PDF pack:** the memo, then each drawing page with pins or markup (at its native sheet size, original vector content kept, pins, arrows, notes box and markup burned in), then the photo appendix. Page numbers run through the pack.
+- **PDF pack:** the memo, then each drawing page with pins or markup (at its native sheet size, original vector content kept, pins, arrows, notes box and markup burned in), then the photo appendix. Page numbers run through the pack. With **Markups editable in Bluebeam** ticked, the markups stay live Bluebeam markups instead and the memo fields can be typed in; changes made in Bluebeam don't come back to the app.
 - **Save to folder (PC):** in Chrome or Edge on a computer, the PDF, Word memo, defect register and backups save straight into a folder through the Save As box (it remembers the last folder); the iPad uses the Share sheet.
 - **Memo in Word:** the memo as an editable Word document laid out like the Northrop sample memo, with the fonts embedded (the drawings and photos stay in the PDF pack).
 - **Defect register:** an Excel file (Northrop logo at the top), one row per item (reference, type, description, sheet, photo confirmation, photo references), with empty Status, Date closed and Comments columns for the builder to close items out.

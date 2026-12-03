@@ -45,7 +45,12 @@ import {
   type MarkupFonts,
   type PageMarkup,
 } from "../drawMarkup";
-import { layoutNotesBox, pageView, type PageView } from "../markupGeometry";
+import {
+  HEADING_GAP_EM,
+  layoutNotesBox,
+  pageView,
+  type PageView,
+} from "../markupGeometry";
 import type { PagePin } from "../packContents";
 
 type Size = { width: number; height: number };
@@ -444,7 +449,7 @@ function annotateNotesBox(ctx: Ctx, markup: PageMarkup) {
     markup.boxLines
       .map(
         (l) =>
-          `<p style="color:${colour(l.tone)};font-weight:${l.style === "item" ? "normal" : "bold"}">${escape(l.text)}</p>`,
+          `<p style="color:${colour(l.tone)};font-weight:${l.style === "item" ? "normal" : "bold"}${l.style === "heading" ? `;margin-top:${(HEADING_GAP_EM * layout.fontSize).toFixed(2)}pt` : ""}">${escape(l.text)}</p>`,
       )
       .join("") +
     "</body>";

@@ -434,6 +434,11 @@ export interface Markup {
    * wraps to it; otherwise the box grows with the text.
    */
   fixedWidth?: boolean;
+  /**
+   * Text callouts: the box's border and leader, in points (SPEC 5b,
+   * 2026-12-03); absent is 1 pt, as Bluebeam's text box.
+   */
+  border?: number;
   createdAt: number;
 }
 

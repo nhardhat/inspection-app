@@ -106,7 +106,7 @@ Each tool is a toggle: tap it to turn it on, tap again to turn it off. With a dr
 - **Shapes:** line, arrow, rectangle, ellipse, revision cloud. Drag from corner to corner. They're drawn as Bluebeam draws them (outlines, open arrowheads, Bluebeam's cloud scallops), so a drawing looks the same in the app, the PDF and Bluebeam. **Thin, medium and thick** are 1, 2 and 4 pt on any sheet.
 - **Draw and hold:** draw a shape freehand and hold the Pencil still at the end: it snaps to a clean line, circle, rectangle, triangle or polygon. Keep pressing and drag to make it bigger or smaller.
 - **Eraser:** rub over a mark to remove it. Shapes are outlines, so rub over the outline.
-- **Text:** tap for a text box, or tap and hold on the spot you mean, then drag the box out to a clear place: its arrow points back to the spot. Type in capitals as you like; tap elsewhere to finish.
+- **Text:** tap for a text box, or tap and hold on the spot you mean, then drag the box out to a clear place: its arrow points back to the spot. Type in capitals as you like; tap elsewhere to finish. **S, M, L** set the text size; the three lines beside them set the border and arrow: thin, medium or thick.
 
 ![Markup on the drawing|210](shots/markup.jpg)
 
@@ -145,6 +145,7 @@ Turn on **Select** (the dotted lasso), then tap a mark or draw a loop round seve
 1. At the end of Site memo, tap **Export PDF**.
 2. When it's ready, tap **Share…** to send it by Mail, save it to Files or upload it to Aconex.
 3. The pack holds the memo, the marked-up drawing pages and the photo appendix.
+4. To change the markups in Bluebeam later, tick **Markups editable in Bluebeam** before exporting. Pins, shapes, callouts and the notes box stay live Bluebeam markups (a pin with two arrows becomes two pins with the same letter), and the memo fields can be typed in. Anyone with the PDF can change them, so send the normal pack to the builder. Changes made in Bluebeam don't come back to the app.
 
 Under it, **Export Word** makes the memo as an editable Word document (with the Northrop sidebar and fonts; the drawings and photos stay in the PDF), and **Export defect register** makes an Excel file with one row per item (references, descriptions, sheets, photo references) and empty Status, Date closed and Comments columns for the builder; **Share register…** sends it. On a PC (Chrome or Edge), each of the three also has **Save to folder…**: the usual Save As box, opening in the folder you last saved an export to.
 

@@ -30,13 +30,15 @@ export interface CalloutDraft {
   colour: string;
   /** Text size (fraction of the sheet's short side). */
   size: number;
+  /** Border and leader, in points. */
+  border: number;
 }
 
 /** The box a draft needs, in page units. */
 function draftBoxSize(draft: CalloutDraft, page: Size) {
   return calloutSize(
     draft.text || "W",
-    calloutMetrics(draft.size, page),
+    calloutMetrics(draft.size, page, draft.border),
     measureArial,
     draft.width === null ? undefined : draft.width * page.width,
   );
@@ -152,7 +154,7 @@ export const CalloutsOverlay = memo(function CalloutsOverlay({
     const { box, tip } = calloutPlace(mark, page);
     const size = calloutSize(
       mark.text ?? "",
-      calloutMetrics(mark.weight, page),
+      calloutMetrics(mark.weight, page, mark.border),
       measureArial,
       // Never past the page's right edge.
       Math.min(w, width - box.x),
@@ -205,7 +207,7 @@ export const CalloutsOverlay = memo(function CalloutsOverlay({
       size,
     );
     return layoutCallout(
-      { points, weight: draft.size, text: "" },
+      { points, weight: draft.size, text: "", border: draft.border },
       size,
       measureArial,
     ).leader;
@@ -424,7 +426,7 @@ function CalloutEditor({
 }) {
   const { pageSize } = useViewerCoords();
   const ref = useRef<HTMLTextAreaElement>(null);
-  const m = calloutMetrics(draft.size, pageSize);
+  const m = calloutMetrics(draft.size, pageSize, draft.border);
   const box = draftBox(draft, pageSize);
   // Laid out at least MIN_INPUT_PX and scaled down to the callout's size.
   const k = Math.max(1, MIN_INPUT_PX / m.fontSize);

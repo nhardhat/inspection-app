@@ -88,7 +88,7 @@ export function toPdfSpace(
 const ASCENT = 0.905;
 const DESCENT = 0.212;
 /** CSS margin above each heading in the box (0.35em). */
-const HEADING_GAP_EM = 0.35;
+export const HEADING_GAP_EM = 0.35;
 
 export interface NotesBoxText {
   text: string;

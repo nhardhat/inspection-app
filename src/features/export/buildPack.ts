@@ -42,8 +42,8 @@ export async function buildPack(
   loadBlob: LoadBlob,
   onProgress: (progress: PackProgress) => void = () => {},
   /**
-   * Editable PDF for Bluebeam (spike, feedback round 1 item 7): memo
-   * fields as form fields, markup as annotations.
+   * Editable PDF for Bluebeam (the export's "Markups editable in Bluebeam"
+   * tick, SPEC 5b): memo fields as form fields, markup as annotations.
    */
   options: {
     editable?: boolean;

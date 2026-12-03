@@ -21,6 +21,23 @@ type State =
 const plural = (n: number, one: string, many = `${one}s`) =>
   `${n} ${n === 1 ? one : many}`;
 
+/** The "Markups editable in Bluebeam" tick, remembered (a UI pref). */
+const EDITABLE_KEY = "hardhat.export.editable";
+function loadEditable(): boolean {
+  try {
+    return localStorage.getItem(EDITABLE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+function saveEditable(on: boolean) {
+  try {
+    localStorage.setItem(EDITABLE_KEY, on ? "1" : "0");
+  } catch {
+    // Not remembered; the tick still applies to this export.
+  }
+}
+
 /**
  * Site memo step: builds the PDF pack (memo, marked-up drawings, photo
  * appendix; SPEC section 7) and shares it. The PDF is built first so the
@@ -35,6 +52,7 @@ export function ExportCard({ inspectionId }: { inspectionId: string }) {
   const [state, setState] = useState<State>({ status: "idle" });
   // The pack shown in the app's PDF viewer (it has a Back button).
   const [previewing, setPreviewing] = useState<File | null>(null);
+  const [editable, setEditable] = useState(loadEditable);
 
   if (data === undefined) return null;
 
@@ -78,6 +96,7 @@ export function ExportCard({ inspectionId }: { inspectionId: string }) {
         await loadMemoAssets(),
         blobLoader(db),
         (p) => setState({ status: "building", ...p }),
+        { editable },
       );
       const at = Date.now();
       await markMemoExported(
@@ -107,6 +126,28 @@ export function ExportCard({ inspectionId }: { inspectionId: string }) {
       });
     }
   }
+
+  const editableTick = (
+    <label className="checkbox switch">
+      <input
+        type="checkbox"
+        checked={editable}
+        data-testid="export-editable"
+        onChange={(e) => {
+          setEditable(e.target.checked);
+          saveEditable(e.target.checked);
+        }}
+      />
+      <span>
+        Markups editable in Bluebeam
+        <span className="muted small backup-hint">
+          {" "}
+          Pins, shapes, callouts and the notes box stay live markups, and the
+          memo fields can be typed in. Anyone with the PDF can change them.
+        </span>
+      </span>
+    </label>
+  );
 
   return (
     <section
@@ -144,6 +185,7 @@ export function ExportCard({ inspectionId }: { inspectionId: string }) {
               </span>
             </div>
           </div>
+          {editableTick}
           <div className="button-row">
             <button
               type="button"
@@ -216,15 +258,18 @@ export function ExportCard({ inspectionId }: { inspectionId: string }) {
               <span className="muted">Building the PDF… {state.label}</span>
             </div>
           ) : (
-            <div className="button-row">
-              <button
-                type="button"
-                className="primary"
-                onClick={() => void exportPdf()}
-              >
-                Export PDF
-              </button>
-            </div>
+            <>
+              {editableTick}
+              <div className="button-row">
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => void exportPdf()}
+                >
+                  Export PDF
+                </button>
+              </div>
+            </>
           )}
         </>
       )}

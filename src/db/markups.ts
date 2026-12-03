@@ -52,7 +52,13 @@ export async function deleteMarkups(
 export type MarkupPatch = Partial<
   Pick<
     Markup,
-    "points" | "text" | "fixedWidth" | "colour" | "weight" | "rotation"
+    | "points"
+    | "text"
+    | "fixedWidth"
+    | "colour"
+    | "weight"
+    | "rotation"
+    | "border"
   >
 >;
 

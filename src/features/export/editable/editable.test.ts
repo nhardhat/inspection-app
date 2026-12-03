@@ -154,6 +154,7 @@ async function sampleInspection() {
     colour: BLUE,
     weight: 0.012,
     text: "NOTE ONLY",
+    border: 4,
   });
 
   const box = { x: 0.6, y: 0.05 };
@@ -309,6 +310,17 @@ test("editable PDF: as Bluebeam writes markups; the stamp page", async () => {
     leaders.map(() => "/OpenArrow"),
   );
   expect(annots.some((a) => a.get(PDFName.of("RT")))).toBe(false);
+  // A callout's border is its own: 1 pt unless thickened (4 pt here).
+  const borders = annots
+    .filter(
+      (a) =>
+        (a.get(PDFName.of("Subj")) as PDFHexString).decodeText() === "Callout",
+    )
+    .map((a) =>
+      Number(String(a.lookup(PDFName.of("BS"), PDFDict).get(PDFName.of("W")))),
+    )
+    .sort();
+  expect(borders).toEqual([1, 4]);
 
   const stampDoc = await PDFDocument.load(stamp.bytes);
   const subtypes = pageAnnots(stampDoc, 1).map((a) =>

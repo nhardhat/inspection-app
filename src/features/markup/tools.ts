@@ -30,6 +30,8 @@ export interface DocMark {
   text?: string;
   /** Text callouts: the box was resized by hand (its width stays). */
   fixedWidth?: boolean;
+  /** Text callouts: border and leader in points (absent: 1). */
+  border?: number;
   /** Normalised points, flat: x0, y0, x1, y1... */
   points: number[];
   colour: string;

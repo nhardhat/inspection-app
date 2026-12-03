@@ -2280,7 +2280,9 @@ test("text callouts: hold and drag for a leader, tap for a box, select then edit
 
   // Hold at the point referred to, drag the box out, and type.
   await textTool.click();
-  await expect(toolbar.getByRole("button", { name: "Medium" })).toBeVisible();
+  await expect(
+    toolbar.getByRole("button", { name: "Medium", exact: true }),
+  ).toBeVisible();
   await expect(toolbar).toContainText("hold and drag for an arrow");
   const point = at(0.5, 0.42);
   await page.mouse.move(point.x, point.y);
@@ -2703,6 +2705,14 @@ test("select: a callout tapped again opens for typing; its tip and width handles
   await page.mouse.move(tip.x - 40, tip.y + 60, { steps: 8 });
   await page.mouse.up();
   await expect(leader).not.toHaveAttribute("points", before);
+
+  // The selection bar thickens its border and leader (SPEC 5b).
+  await expect(leader).toHaveAttribute("stroke-width", "1");
+  await page
+    .getByRole("toolbar", { name: "Selection" })
+    .getByRole("button", { name: "Border Thick" })
+    .click();
+  await expect(leader).toHaveAttribute("stroke-width", "4");
 });
 
 test("draw and hold: dragging on after the shape snaps makes it bigger", async ({

@@ -45,6 +45,9 @@ import { toolColour, useMarkupPrefs } from "../markup/markupPrefs";
 import { MarkupOverlay } from "../markup/MarkupOverlay";
 import { CalloutsOverlay, type CalloutDraft } from "../markup/CalloutsOverlay";
 import {
+  BORDER_PRESETS,
+  DEFAULT_BORDER,
+  TEXT_SIZES,
   calloutMetrics,
   calloutHang,
   calloutPoints,
@@ -54,7 +57,12 @@ import {
 import { measureArial } from "../markup/measureText";
 import { MarkupToolbar } from "../markup/MarkupToolbar";
 import type { DocMark, ViewerTool } from "../markup/tools";
-import type { HeldShape, MarkupShape, MarkupTool } from "../../db/types";
+import type {
+  HeldShape,
+  Markup,
+  MarkupShape,
+  MarkupTool,
+} from "../../db/types";
 import { placeObservationBox, updateCopy, updateItem } from "../../db/items";
 import {
   createGeneralNoteWithUndo,
@@ -179,7 +187,10 @@ function draggedPatches(
 }
 
 function handlePoints(
-  mark: Pick<DocMark, "tool" | "points" | "weight" | "text" | "rotation">,
+  mark: Pick<
+    DocMark,
+    "tool" | "points" | "weight" | "text" | "rotation" | "border"
+  >,
   handle: HandleId,
   to: Point,
   size: Size,
@@ -189,7 +200,7 @@ function handlePoints(
   const [x, y, , , ...tip] = mark.points;
   const box = calloutSize(
     mark.text ?? "",
-    calloutMetrics(mark.weight, size),
+    calloutMetrics(mark.weight, size, mark.border),
     measureArial,
     // Never past the page's right edge.
     Math.min(to.x, 1) * size.width - x * size.width,
@@ -441,6 +452,7 @@ function InspectionDocument({ inspectionId }: { inspectionId: string }) {
           rotation: m.rotation,
           text: m.text,
           fixedWidth: m.fixedWidth,
+          border: m.border,
         })),
     [marks, erasing],
   );
@@ -484,7 +496,7 @@ function InspectionDocument({ inspectionId }: { inspectionId: string }) {
     const size = page.size;
     const box = calloutSize(
       text,
-      calloutMetrics(d.size, size),
+      calloutMetrics(d.size, size, d.border),
       measureArial,
       d.width === null ? undefined : d.width * size.width,
     );
@@ -516,6 +528,7 @@ function InspectionDocument({ inspectionId }: { inspectionId: string }) {
       text,
       colour: d.colour,
       weight: d.size,
+      ...(d.border === DEFAULT_BORDER ? {} : { border: d.border }),
     });
   }
 
@@ -536,6 +549,7 @@ function InspectionDocument({ inspectionId }: { inspectionId: string }) {
       text: "",
       colour: toolColour(prefs, "text"),
       size: prefs.weight.text,
+      border: prefs.border,
     });
   }
 
@@ -565,6 +579,7 @@ function InspectionDocument({ inspectionId }: { inspectionId: string }) {
       text: mark.text ?? "",
       colour: mark.colour,
       size: mark.weight,
+      border: mark.border ?? DEFAULT_BORDER,
     });
   }
 
@@ -712,42 +727,73 @@ function InspectionDocument({ inspectionId }: { inspectionId: string }) {
     void changeMarksWithUndo(records, () => ({ colour }), "Change colour");
   }
 
-  /** A weight preset; callouts keep their size unless they're all that's picked. */
+  /** A callout's box sized again for a new text size or border. */
+  function calloutResized(
+    m: Markup,
+    size: Size,
+    weight: number,
+    border: number | undefined,
+  ): number[] {
+    const [x, y, w, , ...tip] = m.points;
+    const box = calloutSize(
+      m.text ?? "",
+      calloutMetrics(weight, size, border),
+      measureArial,
+      m.fixedWidth ? w * size.width : undefined,
+    );
+    return [
+      x,
+      y,
+      Math.round((box.width / size.width) * 1e5) / 1e5,
+      Math.round((box.height / size.height) * 1e5) / 1e5,
+      ...tip,
+    ];
+  }
+
+  function pageSizeOf(m: Markup): Size | null {
+    return (
+      layout.pages.find((p) => p.drawingId === m.drawingId && p.page === m.page)
+        ?.size ?? null
+    );
+  }
+
+  /** A line weight preset: shapes' and pen lines' width, callouts' border. */
   function reweightSelection(index: number) {
-    const all = selectedRecords();
-    const onlyText = all.every((m) => m.tool === "text");
-    const records = onlyText ? all : all.filter((m) => m.tool !== "text");
     void changeMarksWithUndo(
-      records,
+      selectedRecords(),
       (m) => {
-        const page = layout.pages.find(
-          (p) => p.drawingId === m.drawingId && p.page === m.page,
-        );
-        if (!page) return {};
-        const size = page.size;
+        const size = pageSizeOf(m);
+        if (!size) return {};
+        if (m.tool === "text") {
+          const border = BORDER_PRESETS[index];
+          return {
+            border,
+            points: calloutResized(m, size, m.weight, border),
+          };
+        }
         const tool = weightToolOf(m);
-        const weight = weightOnPage(tool, WEIGHT_PRESETS[tool][index], size);
-        // A callout's box follows its new text size.
-        if (m.tool !== "text") return { weight };
-        const [x, y, w, , ...tip] = m.points;
-        const box = calloutSize(
-          m.text ?? "",
-          calloutMetrics(weight, size),
-          measureArial,
-          m.fixedWidth ? w * size.width : undefined,
-        );
         return {
-          weight,
-          points: [
-            x,
-            y,
-            Math.round((box.width / size.width) * 1e5) / 1e5,
-            Math.round((box.height / size.height) * 1e5) / 1e5,
-            ...tip,
-          ],
+          weight: weightOnPage(tool, WEIGHT_PRESETS[tool][index], size),
         };
       },
       "Change weight",
+    );
+  }
+
+  /** S, M or L for the picked callouts: the box follows the text. */
+  function resizeTextSelection(index: number) {
+    void changeMarksWithUndo(
+      selectedRecords().filter((m) => m.tool === "text"),
+      (m) => {
+        const size = pageSizeOf(m);
+        if (!size) return {};
+        const weight = TEXT_SIZES[index];
+        return {
+          weight,
+          points: calloutResized(m, size, weight, m.border),
+        };
+      },
+      "Change text size",
     );
   }
 
@@ -1174,6 +1220,7 @@ function InspectionDocument({ inspectionId }: { inspectionId: string }) {
             dragging={selectDrag !== null}
             onColour={recolourSelection}
             onWeight={reweightSelection}
+            onTextSize={resizeTextSelection}
             onDuplicate={() => void duplicateSelection()}
             onDelete={deleteSelection}
           />

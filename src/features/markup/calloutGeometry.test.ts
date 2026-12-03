@@ -124,6 +124,29 @@ describe("text callouts", () => {
     );
   });
 
+  test("a thicker border: the text moves in, the leader thickens", () => {
+    const m = calloutMetrics(TEXT_SIZES[1], A3, 4);
+    expect(m.border).toBe(4);
+    // Bluebeam: border, 3 pt margin, 1 pt.
+    expect(m.inset).toBe(8);
+    const thin = calloutSize("lap", calloutMetrics(TEXT_SIZES[1], A3), measure);
+    expect(calloutSize("lap", m, measure).width).toBeCloseTo(thin.width + 6, 5);
+    const points = calloutPoints(
+      {
+        box: { x: 300, y: 300, width: 100, height: 40 },
+        tip: { x: 100, y: 200 },
+      },
+      A3,
+    );
+    const layout = layoutCallout(
+      { points, weight: TEXT_SIZES[1], text: "lap", border: 4 },
+      A3,
+      measure,
+    );
+    expect(layout.leader!.width).toBe(4);
+    expect(layout.lines[0].x).toBeCloseTo(308, 2);
+  });
+
   test("a resized box keeps its width; its height follows the text", () => {
     const m = calloutMetrics(TEXT_SIZES[1], A3);
     const narrow = calloutSize("check column starter bars", m, measure, 80);

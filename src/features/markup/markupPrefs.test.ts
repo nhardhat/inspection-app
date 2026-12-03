@@ -34,6 +34,13 @@ describe("markup colour slots", () => {
     expect(prefs.fingerDraw).toBe(true);
   });
 
+  test("the callout border is kept within its range", () => {
+    expect(parsePrefs(null).border).toBe(1);
+    expect(parsePrefs(JSON.stringify({ border: 4 })).border).toBe(4);
+    expect(parsePrefs(JSON.stringify({ border: 40 })).border).toBe(1);
+    expect(parsePrefs(JSON.stringify({ border: "2" })).border).toBe(1);
+  });
+
   test("slots round-trip; a bad selection falls back to the first", () => {
     const p = fresh();
     selectSlot(p, "pen", 2);

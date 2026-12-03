@@ -22,8 +22,13 @@ export const TEXT_SIZES: [number, number, number] = [0.009, 0.012, 0.017];
 /** Width of `text` at font size `size` (page units). */
 export type MeasureText = (text: string, size: number) => number;
 
-/** A callout's border, as the tool chest's callout and text box (1 pt). */
-const BORDER = 1;
+/**
+ * A callout's border and leader in points: Thin, Medium, Thick as the pen
+ * and shapes (SPEC 5b); 1 pt, the tool chest's text box, when not set.
+ */
+export const BORDER_PRESETS: [number, number, number] = [1, 2, 4];
+export const BORDER_RANGE: [number, number] = [0.5, 12];
+export const DEFAULT_BORDER = 1;
 /** The widest a box grows before its text wraps, in font sizes. */
 const MAX_WIDTH_EM = 24;
 
@@ -39,17 +44,21 @@ export interface CalloutMetrics {
 
 /**
  * A callout's text size from its S, M or L, and the rest laid out as
- * Bluebeam lays out a text box (SPEC 5b): a 1 pt border, text 4 pt inside
- * it, lines 1.15 times the text size apart.
+ * Bluebeam lays out a text box (SPEC 5b): its border (`border` pt), text
+ * 4 pt inside it, lines 1.15 times the text size apart.
  */
-export function calloutMetrics(size: number, page: Size): CalloutMetrics {
+export function calloutMetrics(
+  size: number,
+  page: Size,
+  border: number = DEFAULT_BORDER,
+): CalloutMetrics {
   const fontSize = size * Math.min(page.width, page.height);
-  const inset = textInset(BORDER);
+  const inset = textInset(border);
   return {
     fontSize,
     lineHeight: fontSize * LINE_HEIGHT,
-    padding: inset - BORDER,
-    border: BORDER,
+    padding: inset - border,
+    border,
     inset,
     maxWidth: fontSize * MAX_WIDTH_EM,
   };
@@ -254,12 +263,12 @@ function withHead(line: Point[], width: number): CalloutLayout["leader"] {
 
 /** Everything needed to draw a callout. */
 export function layoutCallout(
-  mark: Pick<Markup, "points" | "weight" | "text">,
+  mark: Pick<Markup, "points" | "weight" | "text" | "border">,
   page: Size,
   measure: MeasureText,
 ): CalloutLayout {
   const { box, tip } = calloutPlace(mark, page);
-  const metrics = calloutMetrics(mark.weight, page);
+  const metrics = calloutMetrics(mark.weight, page, mark.border);
   const text = wrapText(
     mark.text ?? "",
     metrics.fontSize,

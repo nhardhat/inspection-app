@@ -9,6 +9,7 @@ import {
   toPagePoints,
 } from "./markGeometry";
 import { PRESET_COLOURS, useMarkupPrefs } from "./markupPrefs";
+import { BORDER_PRESETS, DEFAULT_BORDER, TEXT_SIZES } from "./calloutGeometry";
 import {
   ROTATE_OFFSET_PX,
   rotateHandle,
@@ -25,8 +26,10 @@ interface Props {
   dragging: boolean;
   /** Recolour: highlights take only highlighter colours (and the rest pen ones). */
   onColour: (colour: string, palette: "pen" | "highlighter") => void;
-  /** One of the three presets (thin, medium, thick; S, M, L for callouts). */
+  /** Thin, medium or thick: line widths, and callouts' borders. */
   onWeight: (index: number) => void;
+  /** S, M or L: the text size, when only callouts are picked. */
+  onTextSize: (index: number) => void;
   onDuplicate: () => void;
   onDelete: () => void;
 }
@@ -50,6 +53,7 @@ export function SelectionOverlay({
   dragging,
   onColour,
   onWeight,
+  onTextSize,
   onDuplicate,
   onDelete,
 }: Props) {
@@ -119,14 +123,23 @@ export function SelectionOverlay({
   const palette = highlights.length === marks.length ? "highlighter" : "pen";
   const shown =
     marks.find((m) => (palette === "pen") === !isHighlight(m)) ?? marks[0];
-  // Callouts keep their size unless only callouts are picked (S, M, L).
+  // Line weight for every mark (a callout's is its border); S, M, L too
+  // when only callouts are picked.
   const onlyText = marks.every((m) => m.tool === "text");
-  const sized = onlyText ? marks : marks.filter((m) => m.tool !== "text");
-  const indexes = new Set(sized.map((m) => weightIndex(m, pageSize)));
-  const weightOn = indexes.size === 1 ? [...indexes][0] : -1;
-  const names = onlyText
-    ? ["Small", "Medium", "Large"]
-    : ["Thin", "Medium", "Thick"];
+  const same = (indexes: number[]) =>
+    new Set(indexes).size === 1 ? indexes[0] : -1;
+  const weightOn = same(
+    marks.map((m) =>
+      m.tool === "text"
+        ? BORDER_PRESETS.indexOf(m.border ?? DEFAULT_BORDER)
+        : weightIndex(m, pageSize),
+    ),
+  );
+  const sizeOn = same(
+    marks.map((m) =>
+      TEXT_SIZES.findIndex((s) => Math.abs(s - m.weight) < 1e-9),
+    ),
+  );
   // Above the rotate handle when there is one.
   const barGap = turn ? ROTATE_OFFSET_PX + 18 : BAR_GAP_PX;
   const above = b.y - gap - (barGap + BAR_PX) * k > 0;
@@ -263,23 +276,33 @@ export function SelectionOverlay({
             <ChevronDown aria-hidden="true" strokeWidth={2.5} />
           </button>
           <span className="select-divider" aria-hidden="true" />
-          {names.map((name, i) => (
+          {onlyText &&
+            ["Small", "Medium", "Large"].map((name, i) => (
+              <button
+                key={name}
+                type="button"
+                className="select-weight"
+                aria-label={`Text ${name}`}
+                aria-pressed={sizeOn === i}
+                onClick={() => onTextSize(i)}
+              >
+                <span style={{ fontSize: 12 + 2 * i }}>{"SML"[i]}</span>
+              </button>
+            ))}
+          {onlyText && <span className="select-divider" aria-hidden="true" />}
+          {["Thin", "Medium", "Thick"].map((name, i) => (
             <button
               key={name}
               type="button"
               className="select-weight"
-              aria-label={name}
+              aria-label={onlyText ? `Border ${name}` : name}
               aria-pressed={weightOn === i}
               onClick={() => onWeight(i)}
             >
-              {onlyText ? (
-                <span style={{ fontSize: 12 + 2 * i }}>{"SML"[i]}</span>
-              ) : (
-                <span
-                  className="select-weight-line"
-                  style={{ height: [2, 4, 7][i] }}
-                />
-              )}
+              <span
+                className="select-weight-line"
+                style={{ height: [2, 4, 7][i] }}
+              />
             </button>
           ))}
           <span className="select-divider" aria-hidden="true" />

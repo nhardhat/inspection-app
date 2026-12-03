@@ -16,6 +16,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { SHAPES, type MarkupShape, type MarkupTool } from "../../db/types";
 import { WEIGHT_PRESETS, WEIGHT_RANGE } from "./markGeometry";
+import { BORDER_PRESETS, BORDER_RANGE } from "./calloutGeometry";
 import {
   MAX_SLOTS,
   PRESET_COLOURS,
@@ -127,7 +128,7 @@ const HINTS: Partial<Record<ViewerTool, string>> = {
 
 /** An open slider or colour panel, under the button that opened it (screen px). */
 interface Open {
-  which: "weight" | "colour";
+  which: "weight" | "border" | "colour";
   left: number;
   top: number;
 }
@@ -308,6 +309,34 @@ function InkOptions({
           </button>
         );
       })}
+      {tool === "text" && (
+        <>
+          <span className="markup-divider" aria-hidden="true" />
+          {BORDER_PRESETS.map((preset, i) => {
+            const on = Math.abs(preset - prefs.border) < 1e-9;
+            const name = `Border ${WEIGHT_NAMES[i]}`;
+            return (
+              <button
+                key={preset}
+                type="button"
+                className="markup-weight"
+                aria-label={name}
+                aria-pressed={on}
+                title={on ? `${name}: tap again to adjust` : name}
+                onClick={(e) => {
+                  if (on) onOpen("border", e.currentTarget);
+                  else
+                    updatePrefs((p) => {
+                      p.border = preset;
+                    });
+                }}
+              >
+                <span style={{ height: [2, 4, 7][i] }} />
+              </button>
+            );
+          })}
+        </>
+      )}
       <span className="markup-divider" aria-hidden="true" />
       {prefs.palettes[paletteOf(tool)].map((c, i) => (
         <button
@@ -348,6 +377,30 @@ function InkOptions({
               onChange={(e) =>
                 updatePrefs((p) => {
                   p.weight[tool] = Math.exp(Number(e.target.value));
+                })
+              }
+            />
+          </label>
+        </div>
+      )}
+      {open?.which === "border" && (
+        <div
+          className="markup-popover"
+          role="group"
+          aria-label="Border"
+          style={{ left: open.left, top: open.top }}
+        >
+          <label className="markup-slider">
+            <span>Border</span>
+            <input
+              type="range"
+              min={Math.log(BORDER_RANGE[0])}
+              max={Math.log(BORDER_RANGE[1])}
+              step={0.01}
+              value={Math.log(prefs.border)}
+              onChange={(e) =>
+                updatePrefs((p) => {
+                  p.border = Math.exp(Number(e.target.value));
                 })
               }
             />

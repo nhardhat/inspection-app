@@ -578,4 +578,22 @@ test("export the PDF pack: memo then the marked-up page; warns when letters chan
     timeout: 30_000,
   });
   await expect(page.getByTestId("letters-changed")).toHaveCount(0);
+
+  // Ticked, the pack's markups are live in Bluebeam: annotations, not ink.
+  await page.getByTestId("export-editable").check();
+  await card.getByRole("button", { name: "Export again" }).click();
+  await expect(file).toContainText(" - editable.pdf", { timeout: 30_000 });
+  await card.getByRole("button", { name: "Share…" }).click();
+  const live = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          sharedFiles: { name: string; bytes: number[] }[];
+        }
+      ).sharedFiles,
+  );
+  const editable = await PDFDocument.load(
+    Uint8Array.from(live[live.length - 1].bytes),
+  );
+  expect(editable.getPages()[1].node.Annots()?.size() ?? 0).toBeGreaterThan(0);
 });

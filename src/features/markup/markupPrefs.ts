@@ -12,6 +12,7 @@ import { useSyncExternalStore } from "react";
 import { northrop } from "../../brand/northrop";
 import type { MarkupShape, MarkupTool } from "../../db/types";
 import { SHAPES } from "../../db/types";
+import { BORDER_RANGE, DEFAULT_BORDER } from "./calloutGeometry";
 import { WEIGHT_PRESETS, WEIGHT_RANGE } from "./markGeometry";
 
 /** Slots per tool: they all fit in the toolbar. */
@@ -30,6 +31,8 @@ export interface MarkupPrefs {
   /** Each tool's slot in use (an index into its palette). */
   selected: Record<MarkupTool, number>;
   weight: Record<MarkupTool, number>;
+  /** New callouts' border and leader, in points (Text's weight is its size). */
+  border: number;
   /** The shape the Shapes tool draws (the last one picked). */
   shape: MarkupShape;
   fingerDraw: boolean;
@@ -66,6 +69,7 @@ export const DEFAULT_PREFS: MarkupPrefs = {
     shapes: WEIGHT_PRESETS.shapes[1],
     text: WEIGHT_PRESETS.text[1],
   },
+  border: DEFAULT_BORDER,
   shape: "cloud",
   fingerDraw: false,
   predict: false,
@@ -155,6 +159,12 @@ export function parsePrefs(raw: string | null): MarkupPrefs {
     if (typeof weight === "number" && weight >= min && weight <= max)
       prefs.weight[tool] = weight;
   }
+  if (
+    typeof stored.border === "number" &&
+    stored.border >= BORDER_RANGE[0] &&
+    stored.border <= BORDER_RANGE[1]
+  )
+    prefs.border = stored.border;
   if (typeof stored.fingerDraw === "boolean")
     prefs.fingerDraw = stored.fingerDraw;
   if (typeof stored.predict === "boolean") prefs.predict = stored.predict;

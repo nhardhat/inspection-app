@@ -22,6 +22,14 @@ Version to test: see the release note. Use a synthetic drawing (A1 and A3 if you
 11. Export the PDF pack: pins, arrows, shapes and callouts look exactly as on screen.
 12. Open the pack in Bluebeam next to a markup drawn with the Hardhat tool chest: pins, arrowheads, clouds and callouts match.
 
+## Part 2: callout weight and the editable export
+13. Turn Text on: beside S, M, L there are three lines (thin, medium, thick). Pick thick and add a callout: its border and leader are thick, the text sits a little further in. Tap the selected line again: a Border slider.
+14. Select a callout: the bar shows S, M, L and the three lines; the lines change its border (Undo puts it back). Select a callout and a shape together: the lines change both (the shape's line, the callout's border); S, M, L doesn't show.
+15. In portrait the toolbar is wider than the screen with Text on: swipe it sideways to reach the colours.
+16. Site memo, Export: tick **Markups editable in Bluebeam** and export. The file ends "- editable.pdf". Leave the app and come back: the tick is still on.
+17. Open it in Bluebeam: pins, arrows, shapes, clouds, callouts and the notes box can be picked, moved, restyled and retyped. A pin with two arrows is two pins with the same letter. A thick callout stays thick.
+18. The notes box in Bluebeam: header and headings bold and coloured, a small gap above each heading; edit its text, it stays a text box.
+19. Untick and export: everything is flattened again (the normal pack).
+
 ## Not changed yet
-- The notes box keeps its old look (to be agreed).
-- Polyline, dimension, Cloud+ and a separate text box come next; the editable PDF export option after that.
+- Polyline, dimension, Cloud+ and a separate text box come next.
