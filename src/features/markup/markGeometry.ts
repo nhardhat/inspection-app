@@ -10,6 +10,7 @@ import {
   type MarkupTool,
 } from "../../db/types";
 import type { Point, Size } from "../drawings/viewer/viewTransform";
+import { cloudPath } from "./bluebeamCloud";
 import { arrowArms, headSize } from "./bluebeamGeometry";
 import { TEXT_SIZES, calloutOutline } from "./calloutGeometry";
 
@@ -230,8 +231,6 @@ export function touchesMark(
 
 // --- shapes (slice 2b) ------------------------------------------------------
 
-/** A cloud's bumps, as a multiple of the line weight (they grow with it). */
-const BUMP = 10;
 /** Bezier handle length for a quarter ellipse. */
 const KAPPA = 0.5522847498;
 
@@ -256,27 +255,6 @@ export interface MarkDrawing {
 
 const pathOf = (points: Point[], close = false) =>
   `M ${points.map((p) => `${fmt(p.x)} ${fmt(p.y)}`).join(" L ")}${close ? " Z" : ""}`;
-
-/** A quadratic curve (from, control, to) as path data for the exact cubic. */
-function quadAsCubic(from: Point, c: Point, to: Point) {
-  const c1 = {
-    x: from.x + (2 / 3) * (c.x - from.x),
-    y: from.y + (2 / 3) * (c.y - from.y),
-  };
-  const c2 = {
-    x: to.x + (2 / 3) * (c.x - to.x),
-    y: to.y + (2 / 3) * (c.y - to.y),
-  };
-  return ` C ${fmt(c1.x)} ${fmt(c1.y)} ${fmt(c2.x)} ${fmt(c2.y)} ${fmt(to.x)} ${fmt(to.y)}`;
-}
-
-function quadPoint(from: Point, c: Point, to: Point, t: number): Point {
-  const u = 1 - t;
-  return {
-    x: u * u * from.x + 2 * u * t * c.x + t * t * to.x,
-    y: u * u * from.y + 2 * u * t * c.y + t * t * to.y,
-  };
-}
 
 /** A shape from its two corners (where the drag started and ended). */
 export function shapeDrawing(
@@ -335,34 +313,9 @@ export function shapeDrawing(
     });
     return { d, closed: true, head: null, outline };
   }
-  // Revision cloud: bumps round the box, bulging outwards, sized by the
-  // line weight.
-  const chord = Math.max(width * BUMP, 1);
-  let d = `M ${fmt(x0)} ${fmt(y0)}`;
-  const outline: Point[] = [corners[0]];
-  corners.forEach((from, i) => {
-    const to = corners[(i + 1) % 4];
-    const length = Math.hypot(to.x - from.x, to.y - from.y);
-    const n = Math.max(1, Math.round(length / chord));
-    const ux = (to.x - from.x) / n;
-    const uy = (to.y - from.y) / n;
-    const unit = Math.hypot(ux, uy) || 1;
-    // Clockwise in y-down coordinates, so (uy, -ux) points out of the box.
-    const nx = uy / unit;
-    const ny = -ux / unit;
-    const bulge = unit * 0.55;
-    for (let k = 0; k < n; k++) {
-      const s = { x: from.x + ux * k, y: from.y + uy * k };
-      const e = { x: s.x + ux, y: s.y + uy };
-      const c = {
-        x: (s.x + e.x) / 2 + nx * bulge,
-        y: (s.y + e.y) / 2 + ny * bulge,
-      };
-      d += quadAsCubic(s, c, e);
-      for (let j = 1; j <= 6; j++) outline.push(quadPoint(s, c, e, j / 6));
-    }
-  });
-  return { d: `${d} Z`, closed: true, head: null, outline };
+  // Revision cloud: Bluebeam's scallops round the box (bluebeamCloud.ts).
+  const cloud = cloudPath(corners);
+  return { d: cloud.d, closed: true, head: null, outline: cloud.outline };
 }
 
 /** A polygon through its corners (a shape held with the pen or highlighter). */

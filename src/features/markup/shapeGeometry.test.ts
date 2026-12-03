@@ -33,16 +33,14 @@ describe("shapes", () => {
     expect(thick.d).toBe("M 0 0 L 100 0");
   });
 
-  test("a cloud's bumps grow with the weight and bulge outwards", () => {
+  test("a cloud's scallops are Bluebeam's, whatever the weight", () => {
     const a = { x: 0, y: 0 };
     const b = { x: 120, y: 60 };
-    const bumps = (w: number) =>
-      (shapeDrawing("cloud", a, b, w).d.match(/ C /g) ?? []).length;
-    expect(bumps(2)).toBe(6 + 3 + 6 + 3); // 20-unit bumps
-    expect(bumps(4)).toBeLessThan(bumps(2));
-    const top = shapeDrawing("cloud", a, b, 2).outline.filter(
-      (p) => p.x > 1 && p.x < 119 && p.y < 0,
-    );
+    // 360 pt round at 14.4 pt a scallop: 25 of them, each 3 cubics or more.
+    const thin = shapeDrawing("cloud", a, b, 1);
+    expect(thin.d).toBe(shapeDrawing("cloud", a, b, 4).d);
+    expect((thin.d.match(/C /g) ?? []).length).toBeGreaterThanOrEqual(75);
+    const top = thin.outline.filter((p) => p.x > 1 && p.x < 119 && p.y < 0);
     expect(top.length).toBeGreaterThan(0); // above the box: outwards
   });
 
