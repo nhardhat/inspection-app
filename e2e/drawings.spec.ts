@@ -2207,7 +2207,7 @@ test("markup colours: the chosen colour's panel recolours it; Add colour goes at
   await expect(swatches).toHaveCount(6);
 });
 
-test("shapes: a filled cloud, the eraser takes the fill off, arrows, and a held pen line straightens", async ({
+test("shapes: an outline cloud the eraser's tap inside leaves, arrows, and a held pen line straightens", async ({
   page,
 }) => {
   await setupInspection(page);
@@ -2226,15 +2226,14 @@ test("shapes: a filled cloud, the eraser takes the fill off, arrows, and a held 
   await tool("Revision cloud").click();
   await drawLine(page, [0.2, 0.2], [0.45, 0.4]);
   const cloud = page.locator('[data-testid="mark"][data-tool="cloud"]');
-  await expect(cloud).toHaveAttribute("data-filled", "true");
+  // Outlines only, as Bluebeam's tool chest draws them (SPEC 5b).
+  await expect(cloud.locator("path").first()).toHaveAttribute("fill", "none");
 
-  // A tap inside it with the eraser takes the fill off; Undo puts it back.
+  // A tap inside it with the eraser touches no line: it stays.
   await tool("Eraser").click();
   const middle = at(0.325, 0.3);
   await page.mouse.click(middle.x, middle.y);
-  await expect(cloud).toHaveAttribute("data-filled", "false");
-  await page.getByRole("button", { name: "Undo" }).click();
-  await expect(cloud).toHaveAttribute("data-filled", "true");
+  await expect(cloud).toHaveCount(1);
 
   // An arrow, in any direction; tapping it again turns it off.
   await tool("Arrow").click();
@@ -2533,8 +2532,8 @@ test("select: tap or loop to pick marks, move, recolour, weight, resize, duplica
   await expect(marks).toHaveCount(2);
   await expect(selection).toHaveCount(0);
 
-  // One shape: its corner handle resizes it.
-  const onRect = at(0.45, 0.45);
+  // One shape, tapped on its outline: its corner handle resizes it.
+  const onRect = at(0.45, 0.4);
   await page.mouse.click(onRect.x, onRect.y);
   await expect(selection).toHaveAttribute("data-count", "1");
   const rect = page.locator('[data-tool="rect"] path').first();
@@ -2556,7 +2555,7 @@ test("select: tap or loop to pick marks, move, recolour, weight, resize, duplica
   await expect(selection).toHaveCount(0);
 });
 
-test("draw and hold: a closed pen stroke becomes its shape; the highlighter's isn't filled", async ({
+test("draw and hold: a closed pen stroke becomes its shape, with the pen or highlighter", async ({
   page,
 }) => {
   await setupInspection(page);
@@ -2579,7 +2578,7 @@ test("draw and hold: a closed pen stroke becomes its shape; the highlighter's is
     await page.mouse.up();
   }
 
-  // A rectangle with the pen: the Rectangle shape, filled lightly.
+  // A rectangle with the pen: the Rectangle shape.
   await toolbar.getByRole("button", { name: "Pen", exact: true }).click();
   await drawAndHold([
     [0.2, 0.3],
@@ -2590,7 +2589,6 @@ test("draw and hold: a closed pen stroke becomes its shape; the highlighter's is
   ]);
   const kind = (tool: string) => page.locator(`[data-tool="${tool}"]`);
   await expect(marks).toHaveCount(1);
-  await expect(kind("rect")).toHaveAttribute("data-filled", "true");
 
   // A triangle: a polygon through its corners.
   await drawAndHold([
@@ -2609,7 +2607,7 @@ test("draw and hold: a closed pen stroke becomes its shape; the highlighter's is
   ]);
   await expect(kind("line")).toHaveCount(1);
 
-  // With the highlighter: a box, not filled; Undo takes it away.
+  // With the highlighter: a box; Undo takes it away.
   await toolbar
     .getByRole("button", { name: "Highlighter", exact: true })
     .click();
@@ -2622,9 +2620,6 @@ test("draw and hold: a closed pen stroke becomes its shape; the highlighter's is
   ]);
   await expect(marks).toHaveCount(4);
   await expect(kind("rect")).toHaveCount(2);
-  await expect(
-    kind("rect").and(page.locator('[data-filled="false"]')),
-  ).toHaveCount(1);
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(marks).toHaveCount(3);
 });
@@ -2817,7 +2812,8 @@ test("select: the rotate handle turns a shape (handles still resize it) and a gr
 
   // One shape: drag its rotate handle a quarter turn.
   await tool("Select").click();
-  const onRect = at(0.45, 0.45);
+  // Tapped on its outline (shapes aren't filled).
+  const onRect = at(0.45, 0.4);
   await page.mouse.click(onRect.x, onRect.y);
   const handle = page.getByTestId("handle-rotate").locator("circle");
   const h = (await handle.boundingBox())!;

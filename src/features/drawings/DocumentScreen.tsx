@@ -36,7 +36,6 @@ import {
   changeMarkWithUndo,
   drawWithUndo,
   eraseWithUndo,
-  unfillWithUndo,
   changeMarksWithUndo,
   duplicateWithUndo,
 } from "../markup/markupActions";
@@ -806,11 +805,6 @@ function InspectionDocument({ inspectionId }: { inspectionId: string }) {
     });
   }
 
-  function unfill(id: string) {
-    const mark = marks?.find((m) => m.id === id);
-    if (mark) void unfillWithUndo(mark);
-  }
-
   function erase(ids: string[], done: boolean) {
     if (!done) return setErasing(new Set(ids));
     const gone = (marks ?? []).filter((m) => ids.includes(m.id));
@@ -1280,7 +1274,6 @@ function InspectionDocument({ inspectionId }: { inspectionId: string }) {
               }}
               onStroke={saveStroke}
               onErase={erase}
-              onUnfill={unfill}
               onPlaceText={placeText}
               selection={tool === "select" ? selection : null}
               onSelectMarks={selectMarks}

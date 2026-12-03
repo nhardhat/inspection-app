@@ -20,9 +20,7 @@ import {
 } from "../viewer/viewTransform";
 import { kindName } from "../../items/letters";
 import {
-  SHAPE_FILL_OPACITY,
   drawMark,
-  insideMark,
   markWidth,
   shapeDrawing,
   simplify,
@@ -137,8 +135,6 @@ interface Props {
   ) => Promise<void>;
   /** The marks the eraser has touched so far; `done` when it lifts. */
   onErase: (ids: string[], done: boolean) => void;
-  /** The eraser tapped inside a filled shape: take its fill off. */
-  onUnfill: (id: string) => void;
   /**
    * The Text tool's tap and hold (then drag) placed a callout: dragged, its
    * box at the lift (the corner nearest the tip there) and its leader's tip
@@ -1086,20 +1082,6 @@ export function DocumentViewer(props: Props) {
     requestInkFrame();
   }
 
-  /** The newest filled shape under a screen point loses its fill. */
-  function unfillAt(p: Point) {
-    const hit = hitPage(currentLayout(), screenToPage(currentTransform(), p));
-    if (!hit) return;
-    const size = hit.page.size;
-    const at = { x: hit.at.x * size.width, y: hit.at.y * size.height };
-    const marks = latest.current.marks;
-    for (let i = marks.length - 1; i >= 0; i--) {
-      const mark = marks[i];
-      if (mark.pageKey === hit.page.key && insideMark(mark, size, at))
-        return latest.current.onUnfill(mark.id);
-    }
-  }
-
   /** Marks the eraser touches at a screen point. */
   function eraseAt(p: Point) {
     const stroke = ink.current;
@@ -1177,13 +1159,9 @@ export function DocumentViewer(props: Props) {
       ctx.lineWidth = width;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
-      if (drawing.closed && !highlight) {
-        ctx.globalAlpha = SHAPE_FILL_OPACITY;
-        ctx.fill(path);
-      }
       ctx.globalAlpha = highlight ? style.opacity : 1;
       ctx.stroke(path);
-      if (drawing.head) ctx.fill(new Path2D(drawing.head));
+      if (drawing.head) ctx.stroke(new Path2D(drawing.head));
       return;
     }
     // Exactly the points the Pencil reported, joined by straight lines.
@@ -1220,9 +1198,6 @@ export function DocumentViewer(props: Props) {
     window.clearTimeout(stroke.timer);
     if (stroke.eraser) {
       latest.current.onErase(cancelled ? [] : [...stroke.erased], true);
-      // A tap inside a filled shape (touching no line) takes its fill off.
-      if (!cancelled && stroke.erased.size === 0 && stroke.travel < TAP_SLOP)
-        unfillAt(stroke.start);
       return;
     }
     if (cancelled) return clearInk();

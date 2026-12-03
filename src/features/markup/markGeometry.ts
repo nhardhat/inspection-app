@@ -10,6 +10,7 @@ import {
   type MarkupTool,
 } from "../../db/types";
 import type { Point, Size } from "../drawings/viewer/viewTransform";
+import { arrowArms, headSize } from "./bluebeamGeometry";
 import { TEXT_SIZES, calloutOutline } from "./calloutGeometry";
 
 /** Weight presets as a fraction of the sheet's short side (medium = a pin arrow). */
@@ -207,11 +208,6 @@ export function touchesMark(
 
 // --- shapes (slice 2b) ------------------------------------------------------
 
-/** How much of a closed shape's colour fills it (engineer decision). */
-export const SHAPE_FILL_OPACITY = 0.1;
-/** Arrowheads keep a pin arrow's proportions, scaled by the line weight. */
-const HEAD_LENGTH = 7;
-const HEAD_WIDTH = 0.8;
 /** A cloud's bumps, as a multiple of the line weight (they grow with it). */
 const BUMP = 10;
 /** Bezier handle length for a quarter ellipse. */
@@ -223,10 +219,14 @@ export function isShape(kind: Markup["tool"]): kind is MarkupShape {
 
 /** Everything needed to draw a mark, in page units. */
 export interface MarkDrawing {
-  /** Path data to stroke (and, when `closed`, to fill lightly). */
+  /**
+   * Path data to stroke. Never filled: shapes are outlines only, as the
+   * engineer's Bluebeam tool chest draws them (SPEC 5b, 2026-12-03); an old
+   * mark's `fill` flag is kept in its record but no longer drawn.
+   */
   d: string;
   closed: boolean;
-  /** An arrowhead, filled solid. */
+  /** An open arrowhead (arm, tip, arm), stroked like the line. */
   head: string | null;
   /** Points along the line, for the eraser. */
   outline: Point[];
@@ -270,23 +270,13 @@ export function shapeDrawing(
   if (shape === "line")
     return { d: pathOf([a, b]), closed: false, head: null, outline: [a, b] };
   if (shape === "arrow") {
-    const length = Math.hypot(b.x - a.x, b.y - a.y);
-    const headLength = Math.min(width * HEAD_LENGTH, length);
-    const half = (headLength * HEAD_WIDTH) / 2;
-    const ux = length ? (b.x - a.x) / length : 1;
-    const uy = length ? (b.y - a.y) / length : 0;
-    const base = { x: b.x - ux * headLength, y: b.y - uy * headLength };
+    // As Bluebeam's arrow tool draws it (SPEC 5b): the line to the tip,
+    // then an open head whose size follows the line's width.
+    const [left, right] = arrowArms(a, b, headSize(width));
     return {
-      d: pathOf([a, base]),
+      d: pathOf([a, b]),
       closed: false,
-      head: pathOf(
-        [
-          b,
-          { x: base.x - uy * half, y: base.y + ux * half },
-          { x: base.x + uy * half, y: base.y - ux * half },
-        ],
-        true,
-      ),
+      head: pathOf([left, b, right]),
       outline: [a, b],
     };
   }
@@ -353,14 +343,6 @@ export function shapeDrawing(
   return { d: `${d} Z`, closed: true, head: null, outline };
 }
 
-/** Whether a mark is drawn with its light fill (closed shapes, unless taken off). */
-export function isFilled(
-  mark: Pick<Markup, "tool" | "fill" | "highlight">,
-  drawing: MarkDrawing,
-): boolean {
-  return drawing.closed && mark.fill !== false && mark.highlight !== true;
-}
-
 /** A polygon through its corners (a shape held with the pen or highlighter). */
 function polygonDrawing(points: Point[]): MarkDrawing {
   return {
@@ -402,28 +384,6 @@ function ovalDrawing(c: Point, a: Point, b: Point): MarkDrawing {
     outline.push(at(Math.cos(t), Math.sin(t)));
   }
   return { d: `${d} Z`, closed: true, head: null, outline };
-}
-
-/** Whether `p` (page units) is inside a filled shape (its outline, closed). */
-export function insideMark(
-  mark: Pick<Markup, "tool" | "points" | "weight" | "fill">,
-  page: Size,
-  p: Point,
-): boolean {
-  const drawing = drawMark(mark, page);
-  if (!isFilled(mark, drawing)) return false;
-  const poly = drawing.outline;
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const a = poly[i];
-    const b = poly[j];
-    if (
-      a.y > p.y !== b.y > p.y &&
-      p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x
-    )
-      inside = !inside;
-  }
-  return inside;
 }
 
 /** How to draw any mark: a stroke (thinned, evened out) or a shape. */

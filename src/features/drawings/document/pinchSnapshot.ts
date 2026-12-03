@@ -22,9 +22,7 @@ import {
   type ViewTransform,
 } from "../viewer/viewTransform";
 import {
-  SHAPE_FILL_OPACITY,
   drawMark,
-  isFilled,
   markStyle,
   isHighlight,
 } from "../../markup/markGeometry";
@@ -268,13 +266,8 @@ function drawMarks(
     ctx.lineWidth = style.width;
     const drawing = drawMark(mark, page.size);
     const path = new Path2D(drawing.d);
-    if (isFilled(mark, drawing)) {
-      ctx.globalAlpha = SHAPE_FILL_OPACITY;
-      ctx.fill(path);
-      ctx.globalAlpha = style.opacity;
-    }
     ctx.stroke(path);
-    if (drawing.head) ctx.fill(new Path2D(drawing.head));
+    if (drawing.head) ctx.stroke(new Path2D(drawing.head));
   }
   ctx.restore();
 }

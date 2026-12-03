@@ -1,9 +1,7 @@
 import { memo, useMemo } from "react";
 import { useViewerCoords } from "../drawings/viewer/viewerCoords";
 import {
-  SHAPE_FILL_OPACITY,
   drawMark,
-  isFilled,
   markStyle,
 } from "./markGeometry";
 import type { DocMark } from "./tools";
@@ -29,7 +27,6 @@ export const MarkupOverlay = memo(function MarkupOverlay({
         return {
           mark,
           drawing,
-          filled: isFilled(mark, drawing),
           style: markStyle(mark, { width, height }),
         };
       }),
@@ -44,25 +41,32 @@ export const MarkupOverlay = memo(function MarkupOverlay({
       viewBox={`0 0 ${width} ${height}`}
       aria-hidden="true"
     >
-      {paths.map(({ mark, drawing, filled, style }) => (
+      {paths.map(({ mark, drawing, style }) => (
         <g
           key={mark.id}
           data-testid="mark"
           data-tool={mark.tool}
           data-colour={mark.colour}
-          data-filled={filled}
         >
           <path
             d={drawing.d}
-            fill={filled ? style.colour : "none"}
-            fillOpacity={SHAPE_FILL_OPACITY}
+            fill="none"
             stroke={style.colour}
             strokeOpacity={style.opacity}
             strokeWidth={style.width}
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          {drawing.head && <path d={drawing.head} fill={style.colour} />}
+          {drawing.head && (
+            <path
+              d={drawing.head}
+              fill="none"
+              stroke={style.colour}
+              strokeWidth={style.width}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          )}
         </g>
       ))}
     </svg>

@@ -26,9 +26,7 @@ import {
 } from "../drawings/observationBox";
 import type { Point } from "../drawings/viewer/viewTransform";
 import {
-  SHAPE_FILL_OPACITY,
   drawMark,
-  isFilled,
   markStyle,
   isHighlight,
 } from "../markup/markGeometry";
@@ -189,9 +187,6 @@ export function drawMarks(
     page.drawSvgPath(drawing.d, {
       x: 0,
       y: size.height,
-      ...(isFilled(mark, drawing)
-        ? { color: colour, opacity: SHAPE_FILL_OPACITY }
-        : {}),
       borderColor: colour,
       borderWidth: style.width,
       borderOpacity: style.opacity,
@@ -202,8 +197,9 @@ export function drawMarks(
       page.drawSvgPath(drawing.head, {
         x: 0,
         y: size.height,
-        color: colour,
-        borderWidth: 0,
+        borderColor: colour,
+        borderWidth: style.width,
+        borderLineCap: LineCapStyle.Round,
       });
   }
   page.pushOperators(popGraphicsState());

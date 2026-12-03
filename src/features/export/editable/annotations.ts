@@ -25,11 +25,10 @@ import type { Markup } from "../../../db/types";
 import { PIN_ARROW, arrowShape } from "../../drawings/arrows";
 import { defaultBoxPosition } from "../../drawings/observationBox";
 import type { Point } from "../../drawings/viewer/viewTransform";
+import { headSize } from "../../markup/bluebeamGeometry";
 import { layoutCallout } from "../../markup/calloutGeometry";
 import {
-  SHAPE_FILL_OPACITY,
   drawMark,
-  isFilled,
   isHighlight,
   markStyle,
   rotatePoint,
@@ -243,11 +242,6 @@ const SUBJECTS: Record<Markup["tool"], string> = {
   text: "Callout",
 };
 
-/** A closed shape's light fill: Bluebeam's own fill opacity key. */
-function fillOf(colour: string): Record<string, unknown> {
-  return { IC: rgbOf(colour), FillOpacity: SHAPE_FILL_OPACITY };
-}
-
 function annotateMark(ctx: Ctx, mark: Markup) {
   if (mark.tool === "text") return annotateCallout(ctx, mark);
   const { size } = ctx;
@@ -263,7 +257,6 @@ function annotateMark(ctx: Ctx, mark: Markup) {
     ? `Highlight ${SUBJECTS[mark.tool].toLowerCase()}`
     : SUBJECTS[mark.tool];
   const base = { subject, rect, ap, colour: style.colour, width: style.width };
-  const fill = isFilled(mark, drawing) ? fillOf(style.colour) : {};
   const highlight = isHighlight(mark)
     ? { CA: style.opacity, BM: "Multiply" }
     : {};
@@ -296,9 +289,9 @@ function annotateMark(ctx: Ctx, mark: Markup) {
         subtype: "Line",
         extra: {
           L: flat(ctx, [page[0], page[page.length - 1]]),
-          LE: ["None", mark.tool === "arrow" ? "ClosedArrow" : "None"],
+          LE: ["None", mark.tool === "arrow" ? "OpenArrow" : "None"],
           ...(mark.tool === "arrow"
-            ? { IT: "LineArrow", LES: [0, HEAD_SIZE] }
+            ? { IT: "LineArrow", LES: [0, headSize(style.width)] }
             : {}),
           IC: rgbOf(style.colour),
           ...highlight,
@@ -311,7 +304,7 @@ function annotateMark(ctx: Ctx, mark: Markup) {
         addAnnot(ctx, {
           ...base,
           subtype: mark.tool === "rect" ? "Square" : "Circle",
-          extra: { ...fill, ...highlight },
+          extra: { ...highlight },
         });
         return;
       }
@@ -323,7 +316,6 @@ function annotateMark(ctx: Ctx, mark: Markup) {
             ctx,
             mark.tool === "rect" ? corners() : drawing.outline.slice(0, -1),
           ),
-          ...fill,
           ...highlight,
         },
       });
@@ -336,7 +328,6 @@ function annotateMark(ctx: Ctx, mark: Markup) {
           Vertices: flat(ctx, corners()),
           BE: { S: "C", I: 2 },
           IT: "PolygonCloud",
-          ...fill,
           ...highlight,
         },
       });
@@ -351,7 +342,6 @@ function annotateMark(ctx: Ctx, mark: Markup) {
             ctx,
             mark.tool === "polygon" ? page : drawing.outline.slice(0, -1),
           ),
-          ...fill,
           ...highlight,
         },
       });

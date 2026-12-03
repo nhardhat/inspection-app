@@ -34,10 +34,12 @@ const callout = mark("text", "text", [0.2, 0.7, 0.1, 0.05, 0.1, 0.9], {
 });
 
 describe("select", () => {
-  test("a tap picks the mark under it, or inside a filled shape", () => {
+  test("a tap picks the mark under it; a shape by its outline", () => {
     const marks = [line, rect, callout];
     expect(pickMark(marks, PAGE, { x: 200, y: 102 }, 5)?.id).toBe("line");
-    expect(pickMark(marks, PAGE, { x: 600, y: 550 }, 5)?.id).toBe("rect");
+    expect(pickMark(marks, PAGE, { x: 600, y: 502 }, 5)?.id).toBe("rect");
+    // Shapes aren't filled (SPEC 5b): inside one is empty page.
+    expect(pickMark(marks, PAGE, { x: 600, y: 550 }, 5)).toBeNull();
     expect(pickMark(marks, PAGE, { x: 250, y: 720 }, 5)?.id).toBe("text");
     expect(pickMark(marks, PAGE, { x: 900, y: 900 }, 5)).toBeNull();
   });

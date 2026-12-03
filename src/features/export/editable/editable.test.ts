@@ -286,9 +286,8 @@ test("editable PDF: as Bluebeam writes markups; the stamp page", async () => {
   ]);
   const doc = await PDFDocument.load(bluebeam.bytes);
   const annots = pageAnnots(doc, 1);
-  const filled = annots.filter((a) => a.get(PDFName.of("FillOpacity")));
-  // The closed shapes: both rectangles, ellipse, cloud, polygon and oval.
-  expect(filled).toHaveLength(6);
+  // No fills (SPEC 5b): shapes are outlines, as the tool chest draws them.
+  expect(annots.some((a) => a.get(PDFName.of("FillOpacity")))).toBe(false);
   const nameOf = (a: PDFDict) =>
     (a.get(PDFName.of("NM")) as PDFString).asString();
   for (const a of annots) expect(nameOf(a)).toMatch(/^[A-Z]{16}$/);

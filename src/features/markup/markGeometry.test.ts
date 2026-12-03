@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
   drawMark,
-  isFilled,
   markPath,
   smoothLifted,
   thinStroke,
@@ -129,8 +128,5 @@ describe("mark geometry", () => {
     expect(
       Math.min(...oval.outline.map((p) => Math.hypot(p.x - 600, p.y - 550))),
     ).toBeLessThan(0.01);
-    // Held with the highlighter: never filled.
-    expect(isFilled({ tool: "polygon", highlight: true }, tri)).toBe(false);
-    expect(isFilled({ tool: "polygon" }, tri)).toBe(true);
   });
 });

@@ -5,12 +5,12 @@
  */
 import type { Markup, MarkupTool } from "../../db/types";
 import type { Point, Rect, Size } from "../drawings/viewer/viewTransform";
+import { headSize } from "./bluebeamGeometry";
 import { calloutPlace, insideCallout } from "./calloutGeometry";
 import {
   WEIGHT_PRESETS,
   boxCentre,
   drawMark,
-  insideMark,
   isBoxShape,
   isShape,
   markWidth,
@@ -61,8 +61,8 @@ export function markBounds(mark: SelectMark, page: Size): Rect {
   } else {
     points = drawMark(mark, page).outline;
     const width = markWidth(mark.weight, page);
-    // An arrowhead is wider than its line.
-    pad = mark.tool === "arrow" ? width * 3 : width / 2;
+    // An arrowhead's arms reach out past its line.
+    pad = mark.tool === "arrow" ? 5 * headSize(width) + width : width / 2;
   }
   const xs = points.map((p) => p.x);
   const ys = points.map((p) => p.y);
@@ -115,7 +115,7 @@ export function pickMark<M extends SelectMark>(
         p.y <= grown.y + grown.height + reach;
       if (inBox || insideCallout(mark, page, p)) return mark;
     }
-    if (touchesMark(mark, page, p, reach) || insideMark(mark, page, p))
+    if (touchesMark(mark, page, p, reach))
       return mark;
   }
   return null;

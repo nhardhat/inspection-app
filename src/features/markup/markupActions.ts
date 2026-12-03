@@ -6,7 +6,6 @@ import {
   addMarkups,
   deleteMarkups,
   restoreMarkups,
-  setMarkupFill,
   updateMarkup,
   updateMarkups,
   type MarkupPatch,
@@ -57,16 +56,6 @@ export async function eraseWithUndo(
         inspectionId,
         marks.map((m) => m.id),
       ),
-  });
-}
-
-/** The eraser tapped inside a filled shape: its fill comes off (undoable). */
-export async function unfillWithUndo(mark: Markup): Promise<void> {
-  await setMarkupFill(db, mark, false);
-  pushUndo(mark.inspectionId, {
-    label: "Remove fill",
-    undo: () => setMarkupFill(db, mark, true),
-    redo: () => setMarkupFill(db, mark, false),
   });
 }
 
