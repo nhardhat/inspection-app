@@ -17,6 +17,7 @@ import {
   rotatePoint,
   toPagePoints,
   touchesMark,
+  weightOnPage,
 } from "./markGeometry";
 
 type SelectMark = Pick<
@@ -41,9 +42,11 @@ export function weightToolOf(
 /** Which of its tool's three presets a mark's weight is (-1: none). */
 export function weightIndex(
   mark: Pick<Markup, "tool" | "weight" | "highlight">,
+  page: Size,
 ): number {
-  return WEIGHT_PRESETS[weightToolOf(mark)].findIndex(
-    (w) => Math.abs(w - mark.weight) < 1e-9,
+  const tool = weightToolOf(mark);
+  return WEIGHT_PRESETS[tool].findIndex(
+    (w) => Math.abs(weightOnPage(tool, w, page) - mark.weight) < 1e-9,
   );
 }
 

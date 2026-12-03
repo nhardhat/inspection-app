@@ -93,14 +93,17 @@ describe("select", () => {
   });
 
   test("weights are matched to their tool's presets", () => {
-    expect(weightIndex(line)).toBe(1);
+    // A 1000-unit page: shapes' 2 pt medium is 0.002 of it.
+    expect(weightIndex({ tool: "rect", weight: 0.002 }, PAGE)).toBe(1);
+    expect(weightIndex({ tool: "pen", weight: 0.001 }, PAGE)).toBe(0);
     expect(
-      weightIndex({
-        tool: "highlighter",
-        weight: WEIGHT_PRESETS.highlighter[2],
-      }),
+      weightIndex(
+        { tool: "highlighter", weight: WEIGHT_PRESETS.highlighter[2] },
+        PAGE,
+      ),
     ).toBe(2);
-    expect(weightIndex({ tool: "pen", weight: 0.004 })).toBe(-1);
+    // From before points: no preset.
+    expect(weightIndex(line, PAGE)).toBe(-1);
   });
 
   test("a turned rectangle is drawn turned about its middle", () => {

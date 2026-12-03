@@ -122,7 +122,7 @@ export function SelectionOverlay({
   // Callouts keep their size unless only callouts are picked (S, M, L).
   const onlyText = marks.every((m) => m.tool === "text");
   const sized = onlyText ? marks : marks.filter((m) => m.tool !== "text");
-  const indexes = new Set(sized.map(weightIndex));
+  const indexes = new Set(sized.map((m) => weightIndex(m, pageSize)));
   const weightOn = indexes.size === 1 ? [...indexes][0] : -1;
   const names = onlyText
     ? ["Small", "Medium", "Large"]

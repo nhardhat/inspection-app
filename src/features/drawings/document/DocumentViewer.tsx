@@ -117,7 +117,9 @@ interface Props {
   /** The tool's look while drawing; `shape` when the Shapes tool is on. */
   ink: {
     colour: string;
+    /** The tool's weight: in points when `inPoints` (see weightOnPage). */
     weight: number;
+    inPoints: boolean;
     opacity: number;
     shape: MarkupShape | null;
   };
@@ -294,6 +296,16 @@ function capture(e: React.PointerEvent) {
  * in the content. `transform` describes the same view as before
  * (screen = doc * scale + offset), derived from the scroll position.
  */
+/** The live ink's weight as a mark on a page of `size` stores it. */
+function inkWeight(
+  ink: { weight: number; inPoints: boolean },
+  size: { width: number; height: number },
+): number {
+  return ink.inPoints
+    ? ink.weight / Math.min(size.width, size.height)
+    : ink.weight;
+}
+
 export function DocumentViewer(props: Props) {
   const { layout, docs, pins, addPinMode, scrollTarget, fitRequest } = props;
   const latest = useRef(props);
@@ -1140,13 +1152,14 @@ export function DocumentViewer(props: Props) {
       );
       const flat = stroke.points.flatMap((p) => [p.x, p.y]);
       const [a, b] = toPagePoints(flat, size);
-      const width = markWidth(style.weight, size);
+      const weight = inkWeight(style, size);
+      const width = markWidth(weight, size);
       const drawing = stroke.held
         ? drawMark(
             {
               tool: stroke.shape,
               points: flat,
-              weight: style.weight,
+              weight,
               rotation: stroke.heldRotation,
             },
             size,
@@ -1171,7 +1184,8 @@ export function DocumentViewer(props: Props) {
     ctx.globalAlpha = style.opacity;
     ctx.strokeStyle = style.colour;
     ctx.lineWidth =
-      markWidth(style.weight, stroke.page.size) * pxPerUnit(stroke.page);
+      markWidth(inkWeight(style, stroke.page.size), stroke.page.size) *
+      pxPerUnit(stroke.page);
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     ctx.stroke(new Path2D(strokePath(screen)));

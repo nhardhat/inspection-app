@@ -17,7 +17,7 @@ describe("markup colour slots", () => {
     const old = JSON.stringify({
       palettes: { pen: ["#DA1A32", "#123456", "#123457", "#123458"] },
       colour: { pen: "#123458" },
-      weight: { pen: 0.004 },
+      weight: { pen: 3, shapes: 0.0025 },
       fingerDraw: true,
     });
     const prefs = parsePrefs(old);
@@ -28,7 +28,9 @@ describe("markup colour slots", () => {
       shapes: 0,
       text: 0,
     });
-    expect(prefs.weight.pen).toBe(0.004);
+    expect(prefs.weight.pen).toBe(3);
+    // A weight saved as a fraction of the sheet, from before points.
+    expect(prefs.weight.shapes).toBe(DEFAULT_PREFS.weight.shapes);
     expect(prefs.fingerDraw).toBe(true);
   });
 

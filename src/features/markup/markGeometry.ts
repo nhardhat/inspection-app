@@ -13,22 +13,44 @@ import type { Point, Size } from "../drawings/viewer/viewTransform";
 import { arrowArms, headSize } from "./bluebeamGeometry";
 import { TEXT_SIZES, calloutOutline } from "./calloutGeometry";
 
-/** Weight presets as a fraction of the sheet's short side (medium = a pin arrow). */
+/**
+ * Weight presets: thin, medium and thick. The pen's and shapes' are line
+ * widths in points, as Bluebeam's (thin 1 pt, SPEC 5b, engineer
+ * 2026-12-03), the same on any sheet; the highlighter's and text's are a
+ * fraction of the sheet's short side. A mark stores a fraction either way
+ * (weightOnPage).
+ */
 export const WEIGHT_PRESETS: Record<MarkupTool, [number, number, number]> = {
-  pen: [0.0012, 0.0025, 0.005],
+  pen: [1, 2, 4],
   highlighter: [0.006, 0.012, 0.02],
-  shapes: [0.0012, 0.0025, 0.005],
+  shapes: [1, 2, 4],
   // Text: S, M, L (the size of its letters).
   text: TEXT_SIZES,
 };
 
-/** The weight slider's range per tool. */
+/** The weight slider's range per tool (units as WEIGHT_PRESETS). */
 export const WEIGHT_RANGE: Record<MarkupTool, [number, number]> = {
-  pen: [0.0006, 0.01],
+  pen: [0.5, 12],
   highlighter: [0.003, 0.03],
-  shapes: [0.0006, 0.01],
+  shapes: [0.5, 12],
   text: [0.006, 0.03],
 };
+
+/** Whether a tool's weights are in points (else a fraction of the sheet). */
+export function weightInPoints(tool: MarkupTool): boolean {
+  return tool === "pen" || tool === "shapes";
+}
+
+/** A tool's weight (WEIGHT_PRESETS units) as a mark on `page` stores it. */
+export function weightOnPage(
+  tool: MarkupTool,
+  weight: number,
+  page: Size,
+): number {
+  return weightInPoints(tool)
+    ? weight / Math.min(page.width, page.height)
+    : weight;
+}
 
 /** How see-through the highlighter is (drawn with multiply in the PDF). */
 export const HIGHLIGHTER_OPACITY = 0.55;

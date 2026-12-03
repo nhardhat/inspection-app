@@ -12,7 +12,7 @@ import { useSyncExternalStore } from "react";
 import { northrop } from "../../brand/northrop";
 import type { MarkupShape, MarkupTool } from "../../db/types";
 import { SHAPES } from "../../db/types";
-import { WEIGHT_PRESETS } from "./markGeometry";
+import { WEIGHT_PRESETS, WEIGHT_RANGE } from "./markGeometry";
 
 /** Slots per tool: they all fit in the toolbar. */
 export const MAX_SLOTS = 10;
@@ -148,8 +148,11 @@ export function parsePrefs(raw: string | null): MarkupPrefs {
       selected < slots.length
     )
       prefs.selected[tool] = selected;
+    // Pen and shape weights in points (SPEC 5b); one saved as a fraction of
+    // the sheet, from before, goes back to the default.
     const weight = stored.weight?.[tool];
-    if (typeof weight === "number" && weight > 0 && weight < 0.1)
+    const [min, max] = WEIGHT_RANGE[tool];
+    if (typeof weight === "number" && weight >= min && weight <= max)
       prefs.weight[tool] = weight;
   }
   if (typeof stored.fingerDraw === "boolean")

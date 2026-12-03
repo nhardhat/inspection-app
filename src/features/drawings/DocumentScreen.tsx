@@ -17,6 +17,8 @@ import { listMarkups, type MarkupPatch } from "../../db/markups";
 import {
   HIGHLIGHTER_OPACITY,
   WEIGHT_PRESETS,
+  weightInPoints,
+  weightOnPage,
   toStoredPoints,
   isHighlight,
 } from "../markup/markGeometry";
@@ -718,14 +720,15 @@ function InspectionDocument({ inspectionId }: { inspectionId: string }) {
     void changeMarksWithUndo(
       records,
       (m) => {
-        const weight = WEIGHT_PRESETS[weightToolOf(m)][index];
-        // A callout's box follows its new text size.
-        if (m.tool !== "text") return { weight };
         const page = layout.pages.find(
           (p) => p.drawingId === m.drawingId && p.page === m.page,
         );
-        if (!page) return { weight };
+        if (!page) return {};
         const size = page.size;
+        const tool = weightToolOf(m);
+        const weight = weightOnPage(tool, WEIGHT_PRESETS[tool][index], size);
+        // A callout's box follows its new text size.
+        if (m.tool !== "text") return { weight };
         const [x, y, w, , ...tip] = m.points;
         const box = calloutSize(
           m.text ?? "",
@@ -798,7 +801,7 @@ function InspectionDocument({ inspectionId }: { inspectionId: string }) {
       points: toStoredPoints(points, { width: 1, height: 1 }),
       // The pen's (or highlighter's) colour and weight for its held shapes.
       colour: toolColour(prefs, tool),
-      weight: prefs.weight[tool],
+      weight: weightOnPage(tool, prefs.weight[tool], page.size),
       // A shape held with the highlighter is drawn like a highlight.
       ...(shape && tool === "highlighter" ? { highlight: true } : {}),
       ...(rotation ? { rotation } : {}),
@@ -1269,6 +1272,7 @@ function InspectionDocument({ inspectionId }: { inspectionId: string }) {
               ink={{
                 colour: toolColour(prefs, inkTool),
                 weight: prefs.weight[inkTool],
+                inPoints: weightInPoints(inkTool),
                 opacity: inkTool === "highlighter" ? HIGHLIGHTER_OPACITY : 1,
                 shape: tool === "shapes" ? prefs.shape : null,
               }}
