@@ -3,7 +3,6 @@ import {
   drawMark,
   isFilled,
   markPath,
-  markWidth,
   smoothLifted,
   thinStroke,
   simplify,
@@ -11,21 +10,11 @@ import {
   toPagePoints,
   toStoredPoints,
   touchesMark,
-  WEIGHT_PRESETS,
 } from "./markGeometry";
-import { arrowMetrics } from "../drawings/arrows";
 
-const A1 = { width: 2384, height: 1684 };
 const A3 = { width: 1191, height: 842 };
 
 describe("mark geometry", () => {
-  test("medium pen matches a pin arrow's line, on any sheet", () => {
-    for (const page of [A1, A3])
-      expect(markWidth(WEIGHT_PRESETS.pen[1], page)).toBeCloseTo(
-        arrowMetrics(page).strokeWidth,
-      );
-  });
-
   test("points survive storing (to 5 decimals)", () => {
     const points = [
       { x: 100.123, y: 200.456 },

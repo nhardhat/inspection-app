@@ -531,7 +531,7 @@ test("the pinch snapshot shows the page and its pins, zoomed in too", async ({
   const viewer = page.getByTestId("drawing-viewer");
   const snapshot = page.getByTestId("pinch-snapshot");
 
-  /** Fingers down at `at` (d px apart, no zoom yet); colours under the pin. */
+  /** Fingers down at `at` (no zoom yet); red pixels drawn round the pin. */
   const press = (
     at: { x: number; y: number },
     pinAt: { x: number; y: number },
@@ -556,18 +556,20 @@ test("the pinch snapshot shows the page and its pins, zoomed in too", async ({
         const canvas = host.querySelectorAll("canvas")[1];
         const box = host.getBoundingClientRect();
         const k = canvas.width / box.width;
-        const pixel = (x: number, y: number) => [
-          ...canvas
-            .getContext("2d")!
-            .getImageData(
-              Math.round((x - box.left) * k),
-              Math.round((y - box.top) * k),
-              1,
-              1,
-            ).data,
-        ];
-        // Beside the pin's letter, inside its red disc.
-        return { pin: pixel(pinAt.x + 10, pinAt.y) };
+        // The pin is a white circle with a red ring and letter (SPEC 5b).
+        const half = Math.round(20 * k);
+        const data = canvas
+          .getContext("2d")!
+          .getImageData(
+            Math.round((pinAt.x - box.left) * k) - half,
+            Math.round((pinAt.y - box.top) * k) - half,
+            2 * half,
+            2 * half,
+          ).data;
+        let red = 0;
+        for (let i = 0; i < data.length; i += 4)
+          if (data[i] > 170 && data[i + 1] < 90 && data[i + 2] < 100) red++;
+        return { red };
       },
       { at, pinAt },
     );
@@ -578,12 +580,10 @@ test("the pinch snapshot shows the page and its pins, zoomed in too", async ({
       Object.defineProperty(event, "touches", { value: [] });
       el.dispatchEvent(event);
     });
-  const isRed = ([r, g, b]: number[]) => r > 170 && g < 90 && b < 100;
-
   // At fit width.
   let pinAt = await centre(pinByLetter(page, "A"));
   let seen = await press(await centre(viewer), pinAt);
-  expect(isRed(seen.pin)).toBe(true);
+  expect(seen.red).toBeGreaterThan(0);
   await lift();
   await expect(snapshot).not.toHaveAttribute("data-on");
 
@@ -592,7 +592,7 @@ test("the pinch snapshot shows the page and its pins, zoomed in too", async ({
   await expect(snapshot).not.toHaveAttribute("data-on");
   pinAt = await centre(pinByLetter(page, "A"));
   seen = await press(pinAt, pinAt);
-  expect(isRed(seen.pin)).toBe(true);
+  expect(seen.red).toBeGreaterThan(0);
   await lift();
   await expect(snapshot).not.toHaveAttribute("data-on");
 });

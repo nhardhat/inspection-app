@@ -18,7 +18,7 @@ import {
 } from "pdf-lib";
 import { northrop } from "../../brand/northrop";
 import type { Item, Markup } from "../../db/types";
-import { arrowMetrics, arrowShape } from "../drawings/arrows";
+import { PIN_ARROW, arrowShape } from "../drawings/arrows";
 import {
   defaultBoxPosition,
   type BoxStyle,
@@ -34,7 +34,8 @@ import {
 } from "../markup/markGeometry";
 import { layoutCallout } from "../markup/calloutGeometry";
 import { toEncodable } from "../memo/pdf/text";
-import { layoutNotesBox, pageView, pinMetrics } from "./markupGeometry";
+import { layoutNotesBox, pageView } from "./markupGeometry";
+import { pinLayout, type PinLayout } from "../markup/bluebeamGeometry";
 import type { PagePin } from "./packContents";
 
 export interface MarkupFonts {
@@ -89,10 +90,26 @@ export function drawPageMarkup(
   if (markup.pins.length > 0 || markup.boxLines.length > 1)
     drawNotesBox(page, markup, size, fonts);
 
-  for (const item of markup.pins) drawPinArrows(page, item, size);
+  for (const item of markup.pins) drawPinArrows(page, item, size, fonts);
   for (const item of markup.pins) drawPin(page, item, size, fonts);
 
   page.pushOperators(popGraphicsState());
+}
+
+/**
+ * A pin as Bluebeam's pin tool draws it (SPEC 5b), in y-down page units:
+ * its letter in Arial (Helvetica, its metric twin, in the PDF).
+ */
+export function pdfPinLayout(
+  item: PagePin,
+  size: { width: number; height: number },
+  fonts: MarkupFonts,
+): PinLayout {
+  const letter = toEncodable(item.letter, fonts.regular);
+  return pinLayout(
+    { x: item.x * size.width, y: item.y * size.height },
+    fonts.regular.widthOfTextAtSize(letter, 1) * 13,
+  );
 }
 
 /** A pin's arrows, each from the pin to its tip (shown-page units, y up). */
@@ -100,34 +117,27 @@ export function drawPinArrows(
   page: PDFPage,
   item: PagePin,
   size: { width: number; height: number },
+  fonts: MarkupFonts,
 ) {
-  const am = arrowMetrics(size);
+  const pin = pdfPinLayout(item, size, fonts);
   const colour = kindColour(item.kind);
+  const flip = (p: Point) => ({ x: p.x, y: size.height - p.y });
   for (const arrow of item.arrows) {
-    // arrowShape works in y-down page units; flip the result.
     const shape = arrowShape(
-      { x: item.x * size.width, y: item.y * size.height },
+      pin.centre,
       { x: arrow.x * size.width, y: arrow.y * size.height },
-      size,
+      pin.radius,
     );
     if (!shape) continue;
-    const flip = (p: Point) => ({ x: p.x, y: size.height - p.y });
-    // Each leg with round caps, so a dog leg's elbow is rounded too.
-    const line = shape.line.map(flip);
-    line.slice(1).forEach((end, i) =>
-      page.drawLine({
-        start: line[i],
-        end,
-        thickness: am.strokeWidth,
-        color: colour,
-        lineCap: 1,
-      }),
-    );
-    const head = shape.head;
-    page.drawSvgPath(
-      `M ${head[0].x} ${head[0].y} L ${head[1].x} ${head[1].y} L ${head[2].x} ${head[2].y} Z`,
-      { x: 0, y: size.height, color: colour, borderWidth: 0 },
-    );
+    // As Bluebeam strokes it: the line to the tip, then the open head.
+    for (const points of [shape.line, shape.head])
+      page.drawSvgPath(
+        points
+          .map(flip)
+          .map((p, i) => `${i ? "L" : "M"} ${p.x} ${-p.y}`)
+          .join(" "),
+        { x: 0, y: 0, borderColor: colour, borderWidth: PIN_ARROW.width },
+      );
   }
 }
 
@@ -138,30 +148,22 @@ export function drawPin(
   size: { width: number; height: number },
   fonts: MarkupFonts,
 ) {
-  const pm = pinMetrics(size);
-  const centre = {
-    x: item.x * size.width,
-    y: size.height - item.y * size.height,
-  };
+  const pin = pdfPinLayout(item, size, fonts);
+  const colour = kindColour(item.kind);
   page.drawCircle({
-    ...centre,
-    size: pm.radius,
-    color: kindColour(item.kind),
-    borderColor: WHITE,
-    borderWidth: pm.borderWidth,
-  });
-  const letter = toEncodable(item.letter, fonts.bold);
-  // Two letters (AA...) shrink to fit inside the circle.
-  const fontSize = Math.min(
-    pm.fontSize,
-    (pm.radius * 1.5) / (fonts.bold.widthOfTextAtSize(letter, 1) || 1),
-  );
-  page.drawText(letter, {
-    x: centre.x - fonts.bold.widthOfTextAtSize(letter, fontSize) / 2,
-    y: centre.y - fonts.bold.heightAtSize(fontSize, { descender: false }) / 2,
-    size: fontSize,
-    font: fonts.bold,
+    x: pin.centre.x,
+    y: size.height - pin.centre.y,
+    size: pin.radius,
     color: WHITE,
+    borderColor: colour,
+    borderWidth: pin.lineWidth,
+  });
+  page.drawText(toEncodable(item.letter, fonts.regular), {
+    x: pin.text.x,
+    y: size.height - pin.text.y,
+    size: pin.fontSize,
+    font: fonts.regular,
+    color: colour,
   });
 }
 

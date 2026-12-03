@@ -13,7 +13,8 @@
  * surroundings (beyond that, the viewer background).
  */
 import { northrop } from "../../../brand/northrop";
-import { arrowMetrics, arrowShape } from "../arrows";
+import { PIN_ARROW, arrowShape } from "../arrows";
+import { pinLayout } from "../../markup/bluebeamGeometry";
 import {
   pageToScreen,
   type Point,
@@ -36,7 +37,6 @@ import { DOC_WIDTH, pagePointToDoc, type PageLayout } from "./documentLayout";
 /** Pixel budgets: the sharp view, and the soft surroundings. */
 const VIEW_PIXELS = 6_000_000;
 const SURROUND_PIXELS = 3_000_000;
-const PIN_RADIUS = 16;
 
 export interface SnapshotSource {
   /** The viewer's size (CSS px). */
@@ -402,7 +402,10 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number) {
   return lines;
 }
 
-/** Arrows (in page units, like the overlay) and then pins on top. */
+/**
+ * Pins and their arrows in page units, as the overlay draws them
+ * (Bluebeam's pin tool, SPEC 5b).
+ */
 function drawPins(
   ctx: CanvasRenderingContext2D,
   src: SnapshotSource,
@@ -412,73 +415,75 @@ function drawPins(
   const pages = new Map(src.pages.map((p) => [p.key, p]));
   const colour = (pin: DocPin) =>
     pin.kind === "instruction" ? northrop.colours.red : northrop.markup.blue;
-  const toScreen = (page: PageLayout, n: Point) =>
-    pageToScreen(t, pagePointToDoc(page, n));
 
-  for (const pin of src.pins) {
-    const page = pages.get(pin.pageKey);
-    if (!page || pin.arrows.length === 0) continue;
-    const { width, height } = page.size;
-    const f = (DOC_WIDTH * t.scale) / width;
-    const m = arrowMetrics(page.size);
-    ctx.strokeStyle = ctx.fillStyle = colour(pin);
-    ctx.lineWidth = m.strokeWidth * f;
-    ctx.lineCap = "round";
-    for (const arrow of pin.arrows) {
-      const shape = arrowShape(
-        { x: pin.x * width, y: pin.y * height },
-        { x: arrow.x * width, y: arrow.y * height },
-        page.size,
-      );
-      if (!shape) continue;
-      const pt = (p: Point) =>
-        toScreen(page, { x: p.x / width, y: p.y / height });
-      ctx.lineJoin = "round";
-      ctx.beginPath();
-      shape.line
-        .map(pt)
-        .forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-      ctx.stroke();
-      const head = shape.head.map(pt);
-      ctx.beginPath();
-      ctx.moveTo(head[0].x, head[0].y);
-      ctx.lineTo(head[1].x, head[1].y);
-      ctx.lineTo(head[2].x, head[2].y);
-      ctx.closePath();
-      ctx.fill();
-    }
-  }
-
-  const font = getComputedStyle(src.container).fontFamily;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
   for (const pin of src.pins) {
     const page = pages.get(pin.pageKey);
     if (!page) continue;
-    const p = toScreen(page, pin);
-    const reach = PIN_RADIUS + 8;
-    if (
-      !overlaps(
-        { x: p.x - reach, y: p.y - reach, width: 2 * reach, height: 2 * reach },
-        region,
-      )
-    )
-      continue;
-    if (pin.selected) {
-      ring(ctx, p, PIN_RADIUS + 4.5, 3, "#fff");
-      ring(ctx, p, PIN_RADIUS + 7.5, 3, northrop.colours.maroon);
-    }
+    const { width, height } = page.size;
+    // Page units to screen pixels.
+    const f = (DOC_WIDTH * t.scale) / width;
+    const layout = pinLayout(
+      { x: pin.x * width, y: pin.y * height },
+      measureArial(pin.letter, 13),
+    );
+    const pt = (p: Point) =>
+      pageToScreen(
+        t,
+        pagePointToDoc(page, { x: p.x / width, y: p.y / height }),
+      );
+    const centre = pt(layout.centre);
+    const reach = (layout.radius + 8) * f;
+    const shapes = pin.arrows.flatMap((arrow) => {
+      const shape = arrowShape(
+        layout.centre,
+        { x: arrow.x * width, y: arrow.y * height },
+        layout.radius,
+      );
+      return shape ? [shape] : [];
+    });
+    const near = overlaps(
+      {
+        x: centre.x - reach,
+        y: centre.y - reach,
+        width: 2 * reach,
+        height: 2 * reach,
+      },
+      region,
+    );
+    if (!near && shapes.length === 0) continue;
+    ctx.strokeStyle = colour(pin);
+    ctx.lineWidth = PIN_ARROW.width * f;
+    ctx.lineCap = "butt";
+    ctx.lineJoin = "miter";
+    for (const shape of shapes)
+      for (const points of [shape.line, shape.head]) {
+        ctx.beginPath();
+        points
+          .map(pt)
+          .forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+        ctx.stroke();
+      }
+    if (pin.selected)
+      ring(
+        ctx,
+        centre,
+        (layout.radius + 4) * f,
+        2.5 * f,
+        northrop.colours.maroon,
+      );
     ctx.beginPath();
-    ctx.arc(p.x, p.y, PIN_RADIUS, 0, Math.PI * 2);
+    ctx.arc(centre.x, centre.y, layout.radius * f, 0, Math.PI * 2);
     ctx.fillStyle = "#fff";
     ctx.fill();
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, PIN_RADIUS - 2, 0, Math.PI * 2);
+    ctx.lineWidth = layout.lineWidth * f;
+    ctx.strokeStyle = colour(pin);
+    ctx.stroke();
+    const text = pt(layout.text);
     ctx.fillStyle = colour(pin);
-    ctx.fill();
-    ctx.fillStyle = "#fff";
-    ctx.font = `700 14px ${font}`;
-    ctx.fillText(pin.letter, p.x, p.y + 0.5);
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.font = `${layout.fontSize * f}px Arial, Helvetica, sans-serif`;
+    ctx.fillText(pin.letter, text.x, text.y);
   }
 }
 

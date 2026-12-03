@@ -1135,7 +1135,13 @@ function InspectionDocument({ inspectionId }: { inspectionId: string }) {
     const pageSpots = pageItems.flatMap((item) =>
       itemSpots(item)
         .filter((s) => s.drawingId === page.drawingId && s.page === page.page)
-        .map((s) => ({ ...live(s), id: s.key, kind: item.kind })),
+        .map((s) => ({
+          ...live(s),
+          id: s.key,
+          kind: item.kind,
+          letter: item.letter,
+          selected: item.id === selectedId,
+        })),
     );
     return (
       <>

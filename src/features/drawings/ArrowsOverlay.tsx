@@ -1,11 +1,15 @@
 import { northrop } from "../../brand/northrop";
 import type { ItemArrow, ItemKind } from "../../db/types";
-import { arrowMetrics, arrowShape } from "./arrows";
+import { pinLayout } from "../markup/bluebeamGeometry";
+import { measureArial } from "../markup/measureText";
+import { PIN_ARROW, arrowShape } from "./arrows";
 import { useViewerCoords } from "./viewer/viewerCoords";
 
-interface ArrowItem {
+interface PinItem {
   id: string;
   kind: ItemKind;
+  letter: string;
+  selected?: boolean;
   /** Pin position, normalised on the page. */
   x: number;
   y: number;
@@ -13,14 +17,14 @@ interface ArrowItem {
 }
 
 /**
- * Arrows from each pin on a page to the spots it refers to, drawn in page
- * units so they zoom with the drawing and match the exported PDF. The pin
- * covers the start of the line; the head sits on the spot.
+ * Pins and their arrows on a page, drawn in page units as Bluebeam's pin
+ * tool draws them (SPEC 5b), so they zoom with the drawing and match the
+ * exported PDF and Bluebeam exactly. Touch goes to the pin buttons laid
+ * over them (DocumentViewer), which are see-through.
  */
-export function ArrowsOverlay({ items }: { items: ArrowItem[] }) {
+export function ArrowsOverlay({ items }: { items: PinItem[] }) {
   const { pageSize } = useViewerCoords();
   const { width, height } = pageSize;
-  const m = arrowMetrics(pageSize);
   return (
     <svg
       className="arrows-overlay"
@@ -29,36 +33,68 @@ export function ArrowsOverlay({ items }: { items: ArrowItem[] }) {
       viewBox={`0 0 ${width} ${height}`}
       aria-hidden="true"
     >
-      {items.flatMap((item) =>
-        item.arrows.map((arrow) => {
+      {items.map((item) => {
+        const pin = pinLayout(
+          { x: item.x * width, y: item.y * height },
+          measureArial(item.letter, 13),
+        );
+        const colour =
+          item.kind === "instruction"
+            ? northrop.colours.red
+            : northrop.markup.blue;
+        const shapes = item.arrows.flatMap((arrow) => {
           const shape = arrowShape(
-            { x: item.x * width, y: item.y * height },
+            pin.centre,
             { x: arrow.x * width, y: arrow.y * height },
-            pageSize,
+            pin.radius,
           );
-          if (!shape) return null;
-          const colour =
-            item.kind === "instruction"
-              ? northrop.colours.red
-              : northrop.markup.blue;
-          return (
-            <g key={`${item.id}:${arrow.id}`} data-testid="arrow">
-              <polyline
-                points={shape.line.map((p) => `${p.x},${p.y}`).join(" ")}
+          return shape ? [{ id: arrow.id, shape }] : [];
+        });
+        const points = (list: { x: number; y: number }[]) =>
+          list.map((p) => `${p.x},${p.y}`).join(" ");
+        return (
+          <g key={item.id} data-testid="pin-drawing" stroke={colour}>
+            {shapes.map(({ id, shape }) => (
+              <g
+                key={id}
+                data-testid="arrow"
                 fill="none"
-                stroke={colour}
-                strokeWidth={m.strokeWidth}
-                strokeLinecap="round"
-                strokeLinejoin="round"
+                strokeWidth={PIN_ARROW.width}
+              >
+                <polyline points={points(shape.line)} />
+                <polyline points={points(shape.head)} />
+              </g>
+            ))}
+            {item.selected && (
+              <circle
+                cx={pin.centre.x}
+                cy={pin.centre.y}
+                r={pin.radius + 4}
+                fill="none"
+                stroke={northrop.colours.maroon}
+                strokeWidth={2.5}
               />
-              <polygon
-                points={shape.head.map((p) => `${p.x},${p.y}`).join(" ")}
-                fill={colour}
-              />
-            </g>
-          );
-        }),
-      )}
+            )}
+            <circle
+              cx={pin.centre.x}
+              cy={pin.centre.y}
+              r={pin.radius}
+              fill="#fff"
+              strokeWidth={pin.lineWidth}
+            />
+            <text
+              x={pin.text.x}
+              y={pin.text.y}
+              fontFamily="Arial, Helvetica, sans-serif"
+              fontSize={pin.fontSize}
+              fill={colour}
+              stroke="none"
+            >
+              {item.letter}
+            </text>
+          </g>
+        );
+      })}
     </svg>
   );
 }

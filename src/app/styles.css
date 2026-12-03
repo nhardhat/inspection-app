@@ -867,25 +867,22 @@ dl.facts dd {
   margin-top: -26px;
 }
 
+/* The pin itself is drawn on the page, as Bluebeam draws it (SPEC 5b, in
+   ArrowsOverlay); this is its see-through touch target. */
 .viewer-pin {
   position: absolute;
   left: 0;
   top: 0;
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
   min-height: 0;
-  margin: -16px 0 0 -16px;
+  margin: -22px 0 0 -22px;
   padding: 0;
   border-radius: 50%;
-  border: 2px solid #fff;
-  background: var(--brand-red);
-  color: #fff;
-  font-weight: 700;
+  border: 0;
+  background: transparent;
+  color: transparent;
   font-size: 0.875rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
   pointer-events: auto;
   touch-action: none;
 }
@@ -983,15 +980,7 @@ dl.facts dd {
   margin-bottom: 0;
 }
 
-.viewer-pin-observation {
-  background: var(--markup-blue);
-}
-
-.viewer-pin-selected {
-  box-shadow:
-    0 0 0 3px #fff,
-    0 0 0 6px var(--brand-maroon);
-}
+/* Kind and selection show on the drawn pin (ArrowsOverlay). */
 
 /* Drawing screen */
 .segmented {

@@ -1,7 +1,6 @@
 import "fake-indexeddb/auto";
 import { writeFileSync } from "node:fs";
 import {
-  PDFArray,
   PDFDict,
   PDFHexString,
   PDFDocument,
@@ -255,10 +254,10 @@ test("editable PDF: memo fields as form fields, markup as annotations", async ()
       "/FreeText Callout",
       "/FreeText Callout",
       "/FreeText Notes box",
-      "/FreeText Instruction A pin",
-      "/Line Pin arrow",
-      "/FreeText Instruction B pin",
-      "/FreeText Observation A pin",
+      "/FreeText Pin",
+      "/FreeText Pin",
+      "/FreeText Pin",
+      "/FreeText Pin",
     ].sort(),
   );
 });
@@ -293,22 +292,24 @@ test("editable PDF: as Bluebeam writes markups; the stamp page", async () => {
   const nameOf = (a: PDFDict) =>
     (a.get(PDFName.of("NM")) as PDFString).asString();
   for (const a of annots) expect(nameOf(a)).toMatch(/^[A-Z]{16}$/);
-  // Pins are circle callouts; Instruction A's second arrow is grouped.
-  const pinA = annots.find(
-    (a) =>
-      (a.get(PDFName.of("Subj")) as PDFHexString).decodeText() ===
-      "Instruction A pin",
-  )!;
-  expect(String(pinA.get(PDFName.of("Shape")))).toBe("/Circle");
-  const arrow = annots.find(
-    (a) => String(a.get(PDFName.of("RT"))) === "/Group",
-  )!;
-  expect(doc.context.lookup(arrow.get(PDFName.of("IRT")))).toBe(pinA);
-  const nesting = pinA.lookup(PDFName.of("GroupNesting"), PDFArray);
-  expect(nesting.asArray().slice(1).map(String)).toEqual([
-    `/${nameOf(pinA)}`,
-    `/${nameOf(arrow)}`,
-  ]);
+  // Pins are circle callouts with open arrows, one per arrow: Instruction
+  // A's two arrows make two stacked A pins, not a group.
+  const pins = annots.filter(
+    (a) => (a.get(PDFName.of("Subj")) as PDFHexString).decodeText() === "Pin",
+  );
+  const letters = pins.map((a) =>
+    (a.get(PDFName.of("Contents")) as PDFHexString | PDFString).decodeText(),
+  );
+  expect(letters.sort()).toEqual(["A", "A", "A", "B"]);
+  for (const pin of pins) {
+    expect(String(pin.get(PDFName.of("Shape")))).toBe("/Circle");
+    expect(pin.get(PDFName.of("GroupNesting"))).toBeUndefined();
+  }
+  const leaders = pins.filter((a) => a.get(PDFName.of("CL")));
+  expect(leaders.map((a) => String(a.get(PDFName.of("LE"))))).toEqual(
+    leaders.map(() => "/OpenArrow"),
+  );
+  expect(annots.some((a) => a.get(PDFName.of("RT")))).toBe(false);
 
   const stampDoc = await PDFDocument.load(stamp.bytes);
   const subtypes = pageAnnots(stampDoc, 1).map((a) =>

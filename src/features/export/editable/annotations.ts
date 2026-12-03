@@ -18,12 +18,11 @@ import {
   PDFPage,
   PDFRef,
   PDFString,
-  rgb,
   type PDFDocument,
 } from "pdf-lib";
 import { northrop } from "../../../brand/northrop";
 import type { Markup } from "../../../db/types";
-import { arrowShape } from "../../drawings/arrows";
+import { PIN_ARROW, arrowShape } from "../../drawings/arrows";
 import { defaultBoxPosition } from "../../drawings/observationBox";
 import type { Point } from "../../drawings/viewer/viewTransform";
 import { layoutCallout } from "../../markup/calloutGeometry";
@@ -43,15 +42,11 @@ import {
   drawNotesBox,
   drawPin,
   drawPinArrows,
+  pdfPinLayout,
   type MarkupFonts,
   type PageMarkup,
 } from "../drawMarkup";
-import {
-  layoutNotesBox,
-  pageView,
-  pinMetrics,
-  type PageView,
-} from "../markupGeometry";
+import { layoutNotesBox, pageView, type PageView } from "../markupGeometry";
 import type { PagePin } from "../packContents";
 
 type Size = { width: number; height: number };
@@ -486,38 +481,37 @@ function annotateNotesBox(ctx: Ctx, markup: PageMarkup) {
 }
 
 /**
- * A pin and its arrows, as the engineer's Bluebeam pin tool: a callout
- * shaped as a circle (Shape Circle), white inside, with the letter, border
- * and leader in the kind's colour (Bluebeam draws a callout's border and
- * leader in its text colour, so a filled pin with a white letter would get
- * a white leader). The first arrow is the leader, so it moves with the pin
- * and its tip can be dragged; further arrows are lines grouped with it.
- * On the stamp page the pin and its arrows are one stamp, as in the app.
+ * A pin and its arrows, as the engineer's Bluebeam pin tool (SPEC 5b): a
+ * callout shaped as a circle (Shape Circle), white inside, its letter,
+ * border and leader in the kind's colour (Bluebeam draws a callout's
+ * border and leader in its text colour). A callout has one leader, so a pin
+ * with several arrows becomes one pin per arrow, stacked, with the same
+ * letter (engineer, 2026-12-03). On the stamp page the pin and its arrows
+ * are one stamp, as in the app.
  */
 function annotatePin(ctx: Ctx, item: PagePin) {
   const { size, fonts } = ctx;
-  const pm = pinMetrics(size);
-  const centre = { x: item.x * size.width, y: item.y * size.height };
+  const pin = pdfPinLayout(item, size, fonts);
+  const { centre, radius } = pin;
   const disc = [
-    { x: centre.x - pm.radius, y: centre.y - pm.radius },
-    { x: centre.x + pm.radius, y: centre.y + pm.radius },
+    { x: centre.x - radius, y: centre.y - radius },
+    { x: centre.x + radius, y: centre.y + radius },
   ];
   const name = `${item.kind === "instruction" ? "Instruction" : "Observation"} ${item.letter}`;
   const colour = KIND_HEX[item.kind];
-  const arrowWidth = Math.min(size.width, size.height) * 0.0025;
   const arrows = item.arrows.flatMap((arrow) => {
     const tip = { x: arrow.x * size.width, y: arrow.y * size.height };
-    const shape = arrowShape(centre, tip, size);
+    const shape = arrowShape(centre, tip, radius);
     return shape ? [{ arrow, shape }] : [];
   });
   const shapePoints = (list: typeof arrows) =>
     list.flatMap(({ shape }) => [...shape.line, ...shape.head]);
-  const pad = pm.borderWidth + arrowWidth;
+  const pad = 2 * pin.lineWidth;
 
   if (ctx.variant === "stamp") {
     const { bbox, rect } = bounds(ctx, [...disc, ...shapePoints(arrows)], pad);
     const ap = appearance(ctx, bbox, (p) => {
-      drawPinArrows(p, item, size);
+      drawPinArrows(p, item, size, fonts);
       drawPin(p, item, size, fonts);
     });
     addAnnot(ctx, {
@@ -531,105 +525,55 @@ function annotatePin(ctx: Ctx, item: PagePin) {
     return;
   }
 
-  const [first, ...rest] = arrows;
-  const lead = first ? [first] : [];
-  const { bbox, rect } = bounds(ctx, [...disc, ...shapePoints(lead)], pad);
   const [r, g, b] = rgbOf(colour);
-  const kind = rgb(r, g, b);
-  // Looks as Bluebeam will draw it: white circle, letter and border in the
-  // kind's colour, then the leader.
-  const ap = appearance(ctx, bbox, (p) => {
-    drawPinArrows(p, { ...item, arrows: lead.map((a) => a.arrow) }, size);
-    const at = { x: centre.x, y: size.height - centre.y };
-    p.drawCircle({
-      ...at,
-      size: pm.radius,
-      color: rgb(1, 1, 1),
-      borderColor: kind,
-      borderWidth: arrowWidth,
-    });
-    const letter = toEncodable(item.letter, fonts.bold);
-    const fontSize = Math.min(
-      pm.fontSize,
-      (pm.radius * 1.5) / (fonts.bold.widthOfTextAtSize(letter, 1) || 1),
+  const fs = pin.fontSize;
+  const style = `font:Arial ${fs}pt; text-align:left; margin:3pt; line-height:${(fs * 1.15).toFixed(2)}pt; color:${colour.toUpperCase()}`;
+  const leaders = arrows.length > 0 ? arrows : [null];
+  for (const lead of leaders) {
+    const one = { ...item, arrows: lead ? [lead.arrow] : [] };
+    const { bbox, rect } = bounds(
+      ctx,
+      [...disc, ...(lead ? shapePoints([lead]) : [])],
+      pad,
     );
-    p.drawText(letter, {
-      x: at.x - fonts.bold.widthOfTextAtSize(letter, fontSize) / 2,
-      y: at.y - fonts.bold.heightAtSize(fontSize, { descender: false }) / 2,
-      size: fontSize,
-      font: fonts.bold,
-      color: kind,
+    const ap = appearance(ctx, bbox, (p) => {
+      drawPinArrows(p, one, size, fonts);
+      drawPin(p, one, size, fonts);
     });
-  });
-  const inner = bounds(ctx, disc, 0).rect;
-  const rd = [
-    inner[0] - rect[0],
-    inner[1] - rect[1],
-    rect[2] - inner[2],
-    rect[3] - inner[3],
-  ];
-  const fs = pm.fontSize.toFixed(2);
-  const style = `font:bold Helvetica ${fs}pt; text-align:center; text-valign:middle; margin:0pt; color:${colour}`;
-  const pin = addAnnot(ctx, {
-    subtype: "FreeText",
-    subject: `${name} pin`,
-    rect,
-    ap,
-    colour: "#ffffff",
-    width: arrowWidth,
-    contents: item.letter,
-    extra: {
-      DA: PDFString.of(`${r} ${g} ${b} rg /Helv ${fs} Tf`),
-      DS: PDFString.of(style),
-      RC: PDFHexString.fromText(
-        `<?xml version="1.0"?><body xmlns="http://www.w3.org/1999/xhtml" xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/" xfa:APIVersion="BluebeamPDFRevu:2018" xfa:spec="2.2.0" style="${style}"><p style="text-align:center; font-weight:bold">${item.letter}</p></body>`,
-      ),
-      Shape: "Circle",
-      RD: rd,
-      ...(first
-        ? {
-            IT: "FreeTextCallout",
-            // Tip, elbow, then the pin's centre.
-            CL: flat(ctx, [
-              first.shape.head[0],
-              ...first.shape.line.slice(1, -1).reverse(),
-              centre,
-            ]),
-            LE: "ClosedArrow",
-            LES: HEAD_SIZE,
-          }
-        : {}),
-    },
-  });
-  for (const { arrow, shape } of rest) {
-    const one = { ...item, arrows: [arrow] };
-    const a = bounds(ctx, [...shape.line, ...shape.head], arrowWidth);
-    const arrowAp = appearance(ctx, a.bbox, (p) => drawPinArrows(p, one, size));
-    const ends = {
-      LE: ["None", "ClosedArrow"],
-      LES: [0, HEAD_SIZE],
-      IC: [r, g, b],
-    };
-    const elbow = shape.line.slice(1, -1);
+    const inner = bounds(ctx, disc, 0).rect;
+    const rd = [
+      inner[0] - rect[0],
+      inner[1] - rect[1],
+      rect[2] - inner[2],
+      rect[3] - inner[3],
+    ];
     addAnnot(ctx, {
-      subtype: elbow.length ? "PolyLine" : "Line",
-      subject: "Pin arrow",
-      rect: a.rect,
-      ap: arrowAp,
-      colour,
-      width: arrowWidth,
-      contents: name,
-      groupWith: pin,
-      extra: elbow.length
-        ? { Vertices: flat(ctx, [centre, ...elbow, shape.head[0]]), ...ends }
-        : { L: flat(ctx, [centre, shape.head[0]]), IT: "LineArrow", ...ends },
+      subtype: "FreeText",
+      subject: "Pin",
+      rect,
+      ap,
+      colour: "#ffffff",
+      width: pin.lineWidth,
+      contents: item.letter,
+      extra: {
+        DA: PDFString.of(`${r} ${g} ${b} rg /ArialMT ${fs} Tf`),
+        DS: PDFString.of(style),
+        RC: PDFHexString.fromText(
+          `<?xml version="1.0"?><body xmlns="http://www.w3.org/1999/xhtml" xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/" xfa:APIVersion="BluebeamPDFRevu:2018" xfa:spec="2.2.0" style="${style}"><p>${item.letter}</p></body>`,
+        ),
+        Shape: "Circle",
+        RD: rd,
+        ...(lead
+          ? {
+              IT: "FreeTextCallout",
+              // Tip, knee, then the circle's edge, as Bluebeam writes CL.
+              CL: flat(ctx, [...lead.shape.line].reverse()),
+              LE: "OpenArrow",
+              LES: PIN_ARROW.headSize,
+            }
+          : {}),
+      },
     });
-  }
-  // The pin on top of its other arrows, as in the app.
-  if (rest.length > 0) {
-    const annots = ctx.page.node.Annots()!;
-    annots.remove(annots.indexOf(pin)!);
-    annots.push(pin);
   }
 }
 
