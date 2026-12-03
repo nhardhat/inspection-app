@@ -293,8 +293,7 @@ function drawCallout(
     leader.head.forEach((p, i) =>
       i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y),
     );
-    ctx.closePath();
-    ctx.fill();
+    ctx.stroke();
   }
   ctx.fillStyle = "#fff";
   ctx.fillRect(box.x, box.y, box.width, box.height);

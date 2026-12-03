@@ -8,6 +8,13 @@
  */
 import type { Markup } from "../../db/types";
 import type { Point, Rect, Size } from "../drawings/viewer/viewTransform";
+import {
+  FIRST_BASELINE,
+  LINE_HEIGHT,
+  arrowArms,
+  headSize,
+  textInset,
+} from "./bluebeamGeometry";
 
 /** S, M, L as a fraction of the sheet's short side (M = the notes box text). */
 export const TEXT_SIZES: [number, number, number] = [0.009, 0.012, 0.017];
@@ -15,12 +22,8 @@ export const TEXT_SIZES: [number, number, number] = [0.009, 0.012, 0.017];
 /** Width of `text` at font size `size` (page units). */
 export type MeasureText = (text: string, size: number) => number;
 
-/** Arial's ascent and descent, as the notes box uses them. */
-const ASCENT = 0.905;
-const DESCENT = 0.212;
-/** Leader arrowheads: as the arrow shape's, in border widths. */
-const HEAD_LENGTH = 7;
-const HEAD_WIDTH = 0.8;
+/** A callout's border, as the tool chest's callout and text box (1 pt). */
+const BORDER = 1;
 /** The widest a box grows before its text wraps, in font sizes. */
 const MAX_WIDTH_EM = 24;
 
@@ -34,18 +37,31 @@ export interface CalloutMetrics {
   maxWidth: number;
 }
 
+/**
+ * A callout's text size from its S, M or L, and the rest laid out as
+ * Bluebeam lays out a text box (SPEC 5b): a 1 pt border, text 4 pt inside
+ * it, lines 1.15 times the text size apart.
+ */
 export function calloutMetrics(size: number, page: Size): CalloutMetrics {
   const fontSize = size * Math.min(page.width, page.height);
-  const padding = fontSize * 0.45;
-  const border = Math.max(0.5, fontSize * 0.08);
+  const inset = textInset(BORDER);
   return {
     fontSize,
-    lineHeight: fontSize * 1.3,
-    padding,
-    border,
-    inset: padding + border,
+    lineHeight: fontSize * LINE_HEIGHT,
+    padding: inset - BORDER,
+    border: BORDER,
+    inset,
     maxWidth: fontSize * MAX_WIDTH_EM,
   };
+}
+
+/** A box's height for `lines` lines of text (Bluebeam's: no gap below the last). */
+function boxHeight(lines: number, m: CalloutMetrics): number {
+  return (
+    Math.max(1, lines) * m.lineHeight -
+    (m.lineHeight - m.fontSize) +
+    2 * m.inset
+  );
 }
 
 /** Callout text is always capitals (like the notes box). */
@@ -102,7 +118,7 @@ export function calloutSize(
   if (width !== undefined) {
     const w = Math.max(width, minCalloutWidth(text, m, measure));
     const lines = wrapText(text, m.fontSize, w - 2 * m.inset + 0.5, measure);
-    return { width: w, height: lines.length * m.lineHeight + 2 * m.inset };
+    return { width: w, height: boxHeight(lines.length, m) };
   }
   const lines = wrapText(text, m.fontSize, m.maxWidth - 2 * m.inset, measure);
   const widest = Math.max(
@@ -111,7 +127,7 @@ export function calloutSize(
   );
   return {
     width: widest + 2 * m.inset,
-    height: lines.length * m.lineHeight + 2 * m.inset,
+    height: boxHeight(lines.length, m),
   };
 }
 
@@ -191,9 +207,10 @@ export interface CalloutLayout {
   lines: { text: string; x: number; baseline: number }[];
   /**
    * The leader (as thick as the box's border): a line from the box to the
-   * base of its head, through the dog leg's elbow when it has one.
+   * tip, through the dog leg's elbow when it has one, and its open head
+   * (arm, tip, arm), as Bluebeam draws a callout's.
    */
-  leader: { points: Point[]; width: number; head: Point[] } | null;
+  leader: { points: Point[]; width: number; head: Point[]; tip: Point } | null;
 }
 
 /** The point on a rectangle's edge closest to `p` (outside it). */
@@ -223,27 +240,16 @@ function leaderLine(box: Rect, tip: Point, shoulder: number): Point[] {
   return [{ x, y }, { x: left ? x - shoulder : x + shoulder, y }, tip];
 }
 
-/** The arrowhead on the end of `line`, or null when it's too short for one. */
+/** The open arrowhead on the end of `line`, or null when it's too short. */
 function withHead(line: Point[], width: number): CalloutLayout["leader"] {
   const tip = line[line.length - 1];
   const from = line[line.length - 2];
   const length = Math.hypot(tip.x - from.x, tip.y - from.y);
-  // Head proportions as the arrow shape's, scaled by the border.
-  const headLength = width * HEAD_LENGTH;
-  if (length <= headLength) return null;
-  const ux = (tip.x - from.x) / length;
-  const uy = (tip.y - from.y) / length;
-  const base = { x: tip.x - ux * headLength, y: tip.y - uy * headLength };
-  const half = (headLength * HEAD_WIDTH) / 2;
-  return {
-    points: [...line.slice(0, -1), base],
-    width,
-    head: [
-      tip,
-      { x: base.x - uy * half, y: base.y + ux * half },
-      { x: base.x + uy * half, y: base.y - ux * half },
-    ],
-  };
+  const size = headSize(width);
+  const [left, right] = arrowArms(from, tip, size);
+  // Too short for its head (an arm is 9 head sizes long).
+  if (length <= 9 * size) return null;
+  return { points: line, width, head: [left, tip, right], tip };
 }
 
 /** Everything needed to draw a callout. */
@@ -260,11 +266,7 @@ export function layoutCallout(
     box.width - 2 * metrics.inset + 0.5,
     measure,
   );
-  const first =
-    box.y +
-    metrics.inset +
-    (metrics.lineHeight - (ASCENT + DESCENT) * metrics.fontSize) / 2 +
-    ASCENT * metrics.fontSize;
+  const first = box.y + metrics.inset + FIRST_BASELINE * metrics.fontSize;
   const lines = text.map((t, i) => ({
     text: t,
     x: box.x + metrics.inset,

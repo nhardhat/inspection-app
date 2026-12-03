@@ -26,7 +26,7 @@ import { PIN_ARROW, arrowShape } from "../../drawings/arrows";
 import { defaultBoxPosition } from "../../drawings/observationBox";
 import type { Point } from "../../drawings/viewer/viewTransform";
 import { headSize } from "../../markup/bluebeamGeometry";
-import { layoutCallout } from "../../markup/calloutGeometry";
+import { calloutText, layoutCallout } from "../../markup/calloutGeometry";
 import {
   drawMark,
   isHighlight,
@@ -60,9 +60,6 @@ type Size = { width: number; height: number };
  * which Bluebeam never redraws (looks stay; can't be restyled there).
  */
 export type SpikeVariant = "bluebeam" | "stamp";
-
-/** Bluebeam's arrowhead size (LES) for the app's arrows. */
-const HEAD_SIZE = 0.5;
 
 /** An annotation name like Bluebeam's: 16 capital letters. */
 function newName(): string {
@@ -384,25 +381,26 @@ function annotateCallout(ctx: Ctx, mark: Markup) {
     ap,
     colour: "#ffffff",
     width: metrics.border,
-    contents: mark.text ?? "",
+    // In capitals, as the app shows it.
+    contents: calloutText(mark.text ?? ""),
     extra: {
-      DA: PDFString.of(`${r} ${g} ${b} rg /Helv ${fs} Tf`),
+      // As the tool chest's callout (SPEC 5b): Arial, 3 pt margin.
+      DA: PDFString.of(`${r} ${g} ${b} rg /ArialMT ${fs} Tf`),
       DS: PDFString.of(
-        `font: Helvetica ${fs}pt; text-align:left; color:${mark.colour}`,
+        `font:Arial ${fs}pt; text-align:left; margin:3pt; line-height:${(Number(fs) * 1.15).toFixed(2)}pt; color:${mark.colour.toUpperCase()}`,
       ),
-      IC: [r, g, b],
       RD: rd,
       ...(leader
         ? {
             IT: "FreeTextCallout",
             // Tip, elbow, then where it leaves the box.
             CL: flat(ctx, [
-              leader.head[0],
+              leader.tip,
               ...(leader.points.length > 2 ? [leader.points[1]] : []),
               leader.points[0],
             ]),
-            LE: "ClosedArrow",
-            LES: HEAD_SIZE,
+            LE: "OpenArrow",
+            LES: headSize(metrics.border),
           }
         : {}),
     },

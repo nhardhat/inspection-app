@@ -227,11 +227,12 @@ function drawCallout(
       });
     });
     const [a, b, c] = leader.head;
-    page.drawSvgPath(`M ${a.x} ${a.y} L ${b.x} ${b.y} L ${c.x} ${c.y} Z`, {
+    page.drawSvgPath(`M ${a.x} ${a.y} L ${b.x} ${b.y} L ${c.x} ${c.y}`, {
       x: 0,
       y: size.height,
-      color: colour,
-      borderWidth: 0,
+      borderColor: colour,
+      borderWidth: leader.width,
+      borderLineCap: LineCapStyle.Round,
     });
   }
   // The border sits inside the box, as in the viewer.

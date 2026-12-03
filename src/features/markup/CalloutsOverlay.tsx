@@ -288,8 +288,8 @@ export const CalloutsOverlay = memo(function CalloutsOverlay({
               {leader && interactive && (
                 <circle
                   className="callout-handle"
-                  cx={leader.head[0].x}
-                  cy={leader.head[0].y}
+                  cx={leader.tip.x}
+                  cy={leader.tip.y}
                   r={HANDLE_PX * unitsPerPx}
                   fill="#fff"
                   stroke={mark.colour}
@@ -300,8 +300,8 @@ export const CalloutsOverlay = memo(function CalloutsOverlay({
                 <circle
                   className="callout-hit"
                   data-testid="callout-tip"
-                  cx={leader.head[0].x}
-                  cy={leader.head[0].y}
+                  cx={leader.tip.x}
+                  cy={leader.tip.y}
                   r={TIP_REACH_PX * unitsPerPx}
                   fill="transparent"
                   onPointerDown={(e) => down(e, mark, "tip")}
@@ -390,9 +390,13 @@ function Leader({
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <polygon
+      <polyline
         points={leader.head.map((p) => `${p.x},${p.y}`).join(" ")}
-        fill={colour}
+        fill="none"
+        stroke={colour}
+        strokeWidth={leader.width}
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
     </>
   );

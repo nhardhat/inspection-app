@@ -79,8 +79,8 @@ describe("text callouts", () => {
     expect(leader.points[0].y).toBeCloseTo(320, 1);
     expect(leader.points[1].x).toBeCloseTo(300 - shoulder, 1);
     expect(leader.points[1].y).toBeCloseTo(320, 1);
-    expect(leader.head[0].x).toBeCloseTo(100, 1);
-    expect(leader.head[0].y).toBeCloseTo(200, 1);
+    expect(leader.tip.x).toBeCloseTo(100, 1);
+    expect(leader.tip.y).toBeCloseTo(200, 1);
     expect(layout.lines.map((l) => l.text)).toEqual(["LAP 600"]);
     // To the right: out of the right side.
     const right = withTip({ x: 600, y: 500 }).leader!;
@@ -93,7 +93,35 @@ describe("text callouts", () => {
     expect(leader.points).toHaveLength(2);
     expect(leader.points[0].x).toBeCloseTo(350, 1);
     expect(leader.points[0].y).toBeCloseTo(340, 1);
-    expect(leader.head[0].y).toBeCloseTo(500, 1);
+    expect(leader.tip.y).toBeCloseTo(500, 1);
+  });
+
+  test("boxes are sized and lettered as Bluebeam's text boxes", () => {
+    const m = calloutMetrics(TEXT_SIZES[1], A3);
+    const fs = m.fontSize;
+    // 1 pt border, text 4 pt inside it, lines 1.15 text sizes apart.
+    expect(m.border).toBe(1);
+    expect(m.inset).toBe(5);
+    const one = calloutSize("lap", m, measure);
+    expect(one.width).toBeCloseTo(Math.max(fs * 2, measure("LAP", fs)) + 10, 5);
+    expect(one.height).toBeCloseTo(fs + 10, 5);
+    const two = calloutSize("lap\nbar", m, measure);
+    expect(two.height).toBeCloseTo(2.15 * fs + 10, 5);
+    const layout = layoutCallout(
+      {
+        points: [0.1, 0.1, 0.2, two.height / A3.height],
+        weight: TEXT_SIZES[1],
+        text: "lap\nbar",
+      },
+      A3,
+      measure,
+    );
+    const top = 0.1 * A3.height;
+    expect(layout.lines[0].baseline).toBeCloseTo(top + 5 + 0.76229 * fs, 5);
+    expect(layout.lines[1].baseline).toBeCloseTo(
+      top + 5 + 0.76229 * fs + 1.15 * fs,
+      5,
+    );
   });
 
   test("a resized box keeps its width; its height follows the text", () => {
