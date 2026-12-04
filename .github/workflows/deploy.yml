@@ -1,5 +1,7 @@
 # Checks and deploys the app to GitHub Pages on every push to main.
 # One-time setup: repo Settings > Pages > Source: "GitHub Actions".
+# The checks, the e2e shards and the build run side by side; the site is
+# deployed only when all of them pass.
 name: Deploy to GitHub Pages
 
 on:
@@ -17,18 +19,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  checks:
     runs-on: ubuntu-latest
-    # A hung run fails after 20 minutes instead of blocking later deploys.
-    timeout-minutes: 20
-    # Browsers and their system libraries come preinstalled. Keep this tag
-    # in step with the @playwright/test version in package.json.
-    container:
-      image: mcr.microsoft.com/playwright:v1.63.0-noble
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      # Lets vite.config.ts read the commit for the version stamp.
-      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -38,14 +33,48 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm test
-      - run: npm run test:e2e
+
+  e2e:
+    runs-on: ubuntu-latest
+    # A hung run fails after 20 minutes instead of blocking later deploys.
+    timeout-minutes: 20
+    # Browsers and their system libraries come preinstalled. Keep this tag
+    # in step with the @playwright/test version in package.json.
+    container:
+      image: mcr.microsoft.com/playwright:v1.63.0-noble
+    strategy:
+      fail-fast: true
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright test --shard=${{ matrix.shard }}/4
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      # Lets vite.config.ts read the commit for the version stamp.
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
       - run: npm run build
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
   deploy:
-    needs: build
+    needs: [checks, e2e, build]
     runs-on: ubuntu-latest
     environment:
       name: github-pages

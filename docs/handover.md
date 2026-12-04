@@ -70,7 +70,8 @@ GOTCHAS LEARNED
 - erasableSyntaxOnly: no TS constructor parameter properties.
 - CSS grids sized by content overflow: minmax(0, 1fr). Small buttons need min-width/min-height 0. No display: grid on <details> in Safari.
 - Vite only bundles new URL("literal", import.meta.url) (also for workers).
-- CI runs in Playwright's Docker image (v1.63.0-noble), 20-minute timeout; runs can wait several minutes in GitHub's queue.
+- CI runs checks, the e2e suite split into 4 parallel shards (Playwright's Docker image v1.63.0-noble, 20-minute timeout) and the build side by side; it deploys only when all pass. Runs can wait several minutes in GitHub's queue.
+- Release agent: `.claude/agents/release.md` runs the full gate, pushes, waits for the deploy, confirms the live bundle and reports the version, in the background while the main session carries on.
 - Poll the Actions API at https://api.github.com/repos/nhardhat/inspection-app/actions/runs?head_sha=<sha> (unauthenticated: 60 requests an hour, poll every 90 s) and confirm the live bundle contains the commit. A 404 on the repo or site means it's private or renamed. gh isn't installed.
 
 OPEN ITEMS
